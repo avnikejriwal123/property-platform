@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Casa Luma — good food, good mood.</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header class="site-header">
+    <span class="spark spark-1" aria-hidden="true">✦</span>
+    <span class="spark spark-2" aria-hidden="true">✿</span>
+    <span class="spark spark-3" aria-hidden="true">✦</span>
+
+    <!-- Sound on/off (remembered in localStorage) -->
+    <button type="button" class="sound-btn" id="soundBtn" aria-pressed="true" aria-label="Sound is on. Tap to turn it off">🔊</button>
+
+    <!-- A tiny secret: click it 3 times ✦ -->
+    <button type="button" class="ravioli" id="ravioli" aria-label="A little ravioli is wandering around. Can you catch it?"><span aria-hidden="true">🥟</span></button>
+
+    <h1 class="logo">Casa Luma</h1>
+    <p class="tagline">good food, good mood.</p>
+  </header>
+
+  <!-- Sticky category navigation (buttons are built by script.js) -->
+  <nav class="cat-nav" id="catNav" aria-label="Menu categories">
+    <div class="cat-nav-inner" id="catNavInner"></div>
+  </nav>
+
+  <main class="menu" id="menu">
+    <!-- Popular picks + menu sections are built by script.js from the MENU data -->
+  </main>
+
+  <footer class="site-footer">
+    <p>made with love in a tiny kitchen ✿</p>
+  </footer>
+
+  <!-- Fixed bottom area: cart bar (when there are items) + quick navigation -->
+  <div class="dock" id="dock">
+    <button type="button" class="cart-bar" id="cartBar" hidden>
+      <span id="barText">🛍 0 items · Rs 0</span>
+      <span class="cart-bar-go">Your little feast →</span>
+    </button>
+    <nav class="bottom-nav" aria-label="Quick navigation">
+      <button type="button" class="nav-btn active" id="navMenu">☰ Menu</button>
+      <button type="button" class="nav-btn" id="navCart">🛍 Cart (<span id="navCount">0</span>)</button>
+    </nav>
+  </div>
+
+  <!-- Little message pill (used by the secret) -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Cart / checkout / success panel -->
+  <div class="overlay" id="overlay" hidden>
+    <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Your order">
+      <button type="button" class="close-btn" id="closeBtn" aria-label="Close">×</button>
+
+      <!-- 1. CART -->
+      <section id="viewCart">
+        <h2 class="sheet-title">Your little feast ✦</h2>
+
+        <div id="cartHeadInfo">
+          <p class="cart-count" id="cartCount"></p>
+          <p class="cart-note" id="cartNote"></p>
+        </div>
+
+        <div class="cart-empty" id="cartEmpty" hidden>
+          <p class="empty-title">Nothing here yet ✦</p>
+          <p class="empty-text">Your table is looking a little lonely.</p>
+          <button type="button" class="btn btn-secondary" id="backToMenuBtn">Back to the menu</button>
+        </div>
+
+        <ul class="cart-list" id="cartList"></ul>
+
+        <div class="coupon-box" id="couponBox">
+          <p class="coupon-label">Got a little treat code?</p>
+          <form class="coupon-form" id="couponForm" novalidate>
+            <input type="text" id="couponInput" placeholder="Enter coupon code" aria-label="Coupon code" autocomplete="off" autocapitalize="characters">
+            <button type="submit" class="btn btn-small">Apply</button>
+          </form>
+          <p class="field-error" id="couponMsg" aria-live="polite"></p>
+          <div class="coupon-applied" id="couponApplied" hidden>
+            <span id="couponAppliedText"></span>
+            <button type="button" class="link-btn" id="removeCouponBtn">Remove</button>
+          </div>
+        </div>
+
+        <div class="summary" id="cartSummary">
+          <div class="summary-row"><span>Subtotal</span><span id="subtotalValue"></span></div>
+          <div class="summary-row discount" id="discountRow" hidden><span>A little treat for you</span><span id="discountValue"></span></div>
+          <div class="summary-total"><span>Your total</span><span id="totalValue"></span></div>
+        </div>
+
+        <button type="button" class="btn btn-primary" id="checkoutBtn">Ready to feast? →</button>
+        <button type="button" class="btn btn-ghost" id="keepBrowsingBtn">Keep browsing the menu</button>
+      </section>
+
+      <!-- 2. CHECKOUT -->
+      <section id="viewCheckout" hidden>
+        <button type="button" class="link-btn back-link" id="backToCartBtn">← Back to your feast</button>
+        <h2 class="sheet-title">Ready to feast?</h2>
+
+        <div class="total-card">
+          <span>Your total</span>
+          <strong id="checkoutTotal"></strong>
+          <small id="checkoutSaving" hidden></small>
+        </div>
+
+        <form id="checkoutForm" novalidate>
+          <h3 class="form-heading">Your details</h3>
+
+          <div class="field">
+            <label for="name">Name</label>
+            <input type="text" id="name" name="name" autocomplete="name">
+            <p class="field-error" id="nameError" aria-live="polite"></p>
+          </div>
+
+          <div class="field">
+            <label for="phone">Phone</label>
+            <input type="text" id="phone" name="phone" inputmode="numeric" autocomplete="tel" placeholder="10-digit number">
+            <p class="field-error" id="phoneError" aria-live="polite"></p>
+          </div>
+
+          <div class="field">
+            <label for="address">Delivery address</label>
+            <textarea id="address" name="address" rows="3" autocomplete="street-address"></textarea>
+            <p class="field-error" id="addressError" aria-live="polite"></p>
+          </div>
+
+          <fieldset class="payment">
+            <legend>How are you paying?</legend>
+            <label class="pay-option">
+              <input type="radio" name="payment" value="cod" checked>
+              <span>Cash on Delivery</span>
+            </label>
+            <label class="pay-option">
+              <input type="radio" name="payment" value="upi">
+              <span>UPI</span>
+            </label>
+          </fieldset>
+
+          <button type="submit" class="btn btn-primary">Place Order</button>
+          <p class="field-error cart-error" id="cartError" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <!-- 3. SUCCESS -->
+      <section id="viewSuccess" class="success" hidden>
+        <div class="confetti-layer" id="confettiLayer" aria-hidden="true"></div>
+
+        <div class="success-anim" aria-hidden="true">
+          <span class="confetti c1">✦</span>
+          <span class="confetti c2">✿</span>
+          <span class="confetti c3">✦</span>
+          <span class="confetti c4">✦</span>
+          <span class="confetti c5">✿</span>
+          <svg class="plate" viewBox="0 0 120 120" width="120" height="120">
+            <circle class="plate-rim" cx="60" cy="60" r="52"/>
+            <circle class="plate-inner" cx="60" cy="60" r="38"/>
+            <path class="tick" d="M42 61 L55 74 L80 47"/>
+          </svg>
+          <span class="pizza-drop" id="pizzaDrop" hidden>🍕</span>
+        </div>
+
+        <div class="food-row" id="foodRow" aria-hidden="true"></div>
+
+        <h2 class="sheet-title">It's official ✦</h2>
+        <p class="success-text">Your little feast is on its way.</p>
+        <p class="pizza-line" id="pizzaLine" hidden>Pizza has landed. 🍕</p>
+
+        <div class="total-card">
+          <span>Order total</span>
+          <strong id="successTotal"></strong>
+          <small id="successPayment"></small>
+        </div>
+
+        <button type="button" class="btn btn-ghost" id="speakBtn" hidden>🔊 Hear the good news</button>
+        <button type="button" class="btn btn-secondary" id="successDoneBtn">Back to the menu</button>
+      </section>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
