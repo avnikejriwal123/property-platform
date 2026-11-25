@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nestly — Find what fits. Visit it.</title>
+  <meta name="description" content="Residential property marketplace: buy or rent, compare, enquire and book a visit.">
+  <meta name="theme-color" content="#1f6f5b">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="offline-bar" class="bar bar-warn" hidden>You are offline. You can browse what's loaded, but sending enquiries, booking visits and publishing need a connection.</div>
+  <div id="update-bar" class="bar bar-info" hidden>
+    <span>Update available.</span>
+    <button id="update-btn" class="btn btn-small">Refresh</button>
+  </div>
+
+  <header class="site-header">
+    <a class="brand" href="#/">🏠 <span id="brand-name">Nestly</span></a>
+    <nav class="nav" id="nav">
+      <a href="#/search?type=sale">Buy</a>
+      <a href="#/search?type=rent">Rent</a>
+      <a href="#/favourites">♥ Favourites</a>
+      <a href="#/compare">Compare <span id="compare-count" class="pill" hidden>0</span></a>
+      <a href="#/visits">My visits</a>
+      <a href="#/seller" class="seller-link">Seller side</a>
+    </nav>
+    <div class="auth-box" id="auth-box"></div>
+  </header>
+
+  <main id="app" tabindex="-1"></main>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <div id="modal-root"></div>
+
+  <footer class="site-footer">
+    <span>Nestly V0 — residential buying &amp; renting.</span>
+    <button id="install-btn" class="btn btn-small btn-ghost" hidden>Install app</button>
+    <small id="install-hint"></small>
+  </footer>
+
+  <script src="js/vendor/supabase.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/buyer.js"></script>
+  <script src="js/seller.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

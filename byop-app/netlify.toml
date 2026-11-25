@@ -1,0 +1,13 @@
+[build]
+  publish = "."
+
+# The service worker and manifest must never be cached by the host,
+# otherwise "Update available" will not appear.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Cache-Control = "no-cache"
