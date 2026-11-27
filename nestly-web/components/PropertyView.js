@@ -1,0 +1,161 @@
+"use client";
+// One property's full page (also used as the seller's "Preview").
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useApp } from "./AppProvider";
+import { VerifyBadge } from "./PropertyCard";
+import { Tour, FloorPlan, Features, LocationBlock } from "./explore";
+import { Msg, Modal, Spinner, Val } from "./ui";
+import SlotPicker from "./SlotPicker";
+import { api, getListing } from "@/lib/api";
+import { inr, priceText, offerLabel, TYPE_LABEL, FURN_LABEL, availText, configText, fmtDateTime, youtubeLink, friendlyError, PLACEHOLDER } from "@/lib/format";
+
+export default function PropertyView({ id }) {
+  const { user, ready, savedIds, toggleSaved, compare, toggleCompare, toast, requireLogin } = useApp();
+  const [res, setRes] = useState(undefined), [images, setImages] = useState([]), [err, setErr] = useState(null);
+  const [mainImg, setMainImg] = useState(0), [modal, setModal] = useState(null), [pubMsg, setPubMsg] = useState(null), [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setErr(null);
+    try {
+      const r = await getListing(id);
+      setRes(r);
+      if (r) {
+        setImages(await api("GET", `/properties/${id}/images`));
+        if (!r.isMine && !r.ownedByMe) api("POST", `/properties/${id}/view`).catch(() => {});   // +1 view (ignored if it fails)
+      }
+    } catch (e) { setErr(friendlyError(e)); }
+  }, [id]);
+  useEffect(() => { if (ready) load(); }, [ready, user, load]);
+
+  if (err) return <div className="container"><Msg kind="err" text={"Couldn't load this property: " + err} onRetry={load} /></div>;
+  if (res === undefined) return <div className="container"><Spinner /></div>;
+  if (!res) return <div className="container empty"><h2>Property not found</h2><p>It may have been unpublished.</p><Link className="btn" href="/">Back to home</Link></div>;
+
+  const p = res.listing, isMine = res.isMine;
+  const photos = images.map((i) => i.image_url);
+  if (!photos.length && p.cover_image_url) photos.push(p.cover_image_url);
+  const num = (v, s = "") => (v === null || v === undefined ? <Val v={null} /> : Number(v).toLocaleString("en-IN") + s);
+  const parking = p.parking_spots == null ? <Val v={null} /> : p.parking_spots === 0 ? "No parking" : `${p.parking_spots} spot${p.parking_spots > 1 ? "s" : ""}`;
+  const video = youtubeLink(p.video_url);
+  const loc = p.address || [p.locality, p.city].filter(Boolean).join(", ");
+  const Fact = ({ k, children }) => <div><dt>{k}</dt><dd>{children}</dd></div>;
+
+  async function togglePublish() {
+    const publish = p.status !== "published";
+    if (publish && !p.cover_image_url && !confirm("This listing has no photos yet. Publish anyway?")) return;
+    setBusy(true); setPubMsg(null);
+    try {
+      await api("POST", `/seller/properties/${p.id}/status`, { status: publish ? "published" : "draft" });
+      toast(publish ? "Published ✓ It now appears in search." : "Unpublished ✓ It is hidden from buyers.");
+      await load();
+    } catch (e) { setPubMsg((publish ? "Not published. " : "Not unpublished. ") + friendlyError(e)); }
+    setBusy(false);
+  }
+  async function fav() {
+    if (!requireLogin("Log in to save favourites.")) return;
+    try { const on = await toggleSaved(p.id); toast(on ? "Saved to favourites" : "Removed from favourites"); } catch (e) { toast(friendlyError(e), true); }
+  }
+
+  return (
+    <div className="container">
+      {isMine && <>
+        <div className="preview-banner"><span><strong>Preview.</strong> Status: <span className={`status st-${p.status}`}>{p.status === "draft" ? "draft (not public)" : p.status}</span> — buyers {p.status === "published" ? "can see" : "cannot see"} this listing.</span>
+          <span><Link className="btn btn-small btn-ghost" href={`/seller/edit/${p.id}`}>Edit</Link>{" "}
+            <button className="btn btn-small" disabled={busy} onClick={togglePublish}>{p.status === "published" ? "Unpublish" : "Publish"}</button>{" "}
+            <Link className="btn btn-small btn-ghost" href="/seller">Dashboard</Link></span></div>
+        <Msg kind="err" text={pubMsg} onRetry={togglePublish} />
+      </>}
+      <div className="detail-head"><h1>{p.title}</h1>
+        <div className="tags"><span className="tag">{offerLabel(p)}</span>{p.verification_status && <VerifyBadge p={p} />}<span className="tag tag-av">{availText(p)}</span></div>
+        <p className="muted">📍 {loc}</p></div>
+      <div className="gallery">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className="main" src={photos[mainImg] || PLACEHOLDER} alt={`Main photo of ${p.title}`} />
+        <div className="thumbs">{photos.map((u, i) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img key={i} src={u} className={i === mainImg ? "sel" : ""} alt={`Photo ${i + 1}`} onClick={() => setMainImg(i)} />
+        ))}</div>
+      </div>
+      <div className="detail-cols"><div>
+        <section className="card sec"><h2>🧭 360° virtual tour</h2><Tour propertyId={p.id} /></section>
+        <section className="card sec"><h2>Property overview</h2>
+          <div className="price-big">{priceText(p)}</div>{p.sale_price != null && <div className="muted">Also available to buy: <strong>{inr(p.sale_price)}</strong></div>}
+          <dl className="facts-grid" style={{ marginTop: 14 }}>
+            <Fact k="Listing">{offerLabel(p)}</Fact>
+            <Fact k="Category"><Val v={p.category ? p.category.charAt(0).toUpperCase() + p.category.slice(1) : null} /></Fact>
+            <Fact k="Property type"><Val v={TYPE_LABEL[p.property_type]} /></Fact><Fact k="Configuration"><Val v={configText(p)} /></Fact>
+            <Fact k="Built-up area">{num(p.area_sqft, " sq ft")}</Fact><Fact k="Carpet area">{num(p.carpet_area_sqft, " sq ft")}</Fact>
+            <Fact k="Bedrooms"><Val v={p.bedrooms} /></Fact><Fact k="Bathrooms"><Val v={p.bathrooms} /></Fact>
+            <Fact k="Balcony">{(p.amenities || []).includes("balcony") ? "Yes" : "No"}</Fact>
+            <Fact k="Floor number"><Val v={p.floor_number} /></Fact><Fact k="Total floors"><Val v={p.total_floors} /></Fact>
+            <Fact k="Property age"><Val v={p.property_age_years} suffix=" years" /></Fact><Fact k="Furnishing"><Val v={FURN_LABEL[p.furnishing]} /></Fact>
+            <Fact k="Parking">{parking}</Fact><Fact k="Availability">{availText(p)}</Fact>
+            <Fact k="Security deposit">{p.security_deposit != null ? inr(p.security_deposit) : <Val v={null} />}</Fact>
+            <Fact k="Maintenance">{p.maintenance_monthly != null ? inr(p.maintenance_monthly) + "/month" : <Val v={null} />}</Fact>
+            <Fact k="Verification">{p.verification_status ? <VerifyBadge p={p} /> : <Val v={null} />}</Fact><Fact k="Listed by"><Val v={p.owner_name} /></Fact>
+          </dl></section>
+        <section className="card sec"><h2>Features &amp; selling points</h2><Features p={p} /></section>
+        <section className="card sec"><h2>Location</h2><LocationBlock p={p} /></section>
+        <section className="card sec"><h2>Description</h2><p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{p.description || <span className="np muted">Not provided</span>}</p></section>
+        <section className="card sec"><h2>Floor plan &amp; layout</h2><FloorPlan p={p} /></section>
+        {video && <section className="card sec"><h2>Video</h2><a href={video} target="_blank" rel="noopener noreferrer">Watch the property video ↗</a></section>}
+      </div>
+        {!isMine && <div className="action-col card">
+          <button className={"btn" + (savedIds.has(p.id) ? "" : " btn-ghost")} onClick={fav}>{savedIds.has(p.id) ? "♥ Saved" : "♡ Favourite"}</button>
+          <button className="btn btn-ghost" onClick={() => { const r = toggleCompare(p.id); if (r !== null) toast(r ? "Added to compare" : "Removed from compare"); }}>{compare.includes(p.id) ? "✓ In compare list" : "+ Compare"}</button>
+          <button className="btn" onClick={() => requireLogin("Log in to send an enquiry.") && setModal("enq")}>✉ Enquire</button>
+          <button className="btn btn-gold" onClick={() => requireLogin("Log in to schedule a visit.") && setModal("visit")}>📅 Schedule a Visit</button>
+          <small className="muted">Seller contact details are shared only after you enquire or book.</small>
+        </div>}
+      </div>
+      {modal === "enq" && <EnquiryModal p={p} onClose={() => setModal(null)} />}
+      {modal === "visit" && <VisitModal p={p} onClose={() => setModal(null)} />}
+    </div>
+  );
+}
+
+function EnquiryModal({ p, onClose }) {
+  const [message, setMessage] = useState(""), [msg, setMsg] = useState(null), [sent, setSent] = useState(false), [busy, setBusy] = useState(false);
+  async function send(e) {
+    e && e.preventDefault();
+    if (!message.trim()) { setMsg({ kind: "err", text: "Please write a message." }); return; }
+    setBusy(true);
+    try { await api("POST", "/inquiries", { property_id: p.id, message: message.trim() }); setSent(true); setMsg({ kind: "ok", text: "Sent ✓ The seller will see your enquiry on their dashboard." }); }
+    catch (err) { setMsg({ kind: "err", text: "Not sent. " + friendlyError(err), retry: true }); }
+    setBusy(false);
+  }
+  return (
+    <Modal title="Enquire about this property" onClose={onClose}>
+      <p className="muted small">{p.title}</p>
+      {!sent && <form onSubmit={send} data-dirty={message ? "1" : undefined}>
+        <div className="field"><label>Your message</label><textarea maxLength={2000} required value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Hi, is this still available? I'd like to know more." /></div>
+        <button className="btn" type="submit" disabled={busy}>Send enquiry</button></form>}
+      {msg && <Msg kind={msg.kind} text={msg.text} onRetry={msg.retry ? send : undefined} />}
+    </Modal>
+  );
+}
+
+function VisitModal({ p, onClose }) {
+  const [iso, setIso] = useState(null), [msg, setMsg] = useState(null), [done, setDone] = useState(false), [busy, setBusy] = useState(false), [reloadKey, setReloadKey] = useState(0);
+  async function book() {
+    if (!iso) { setMsg({ kind: "err", text: "Please pick a time slot." }); return; }
+    setBusy(true);
+    try {
+      await api("POST", "/bookings", { property_id: p.id, requested_time: iso });
+      setDone(true); setMsg({ kind: "ok", text: `Booked ✓ Visit requested for ${fmtDateTime(iso)}. Status: requested. Track it under "My visits".` });
+    } catch (e) {
+      if (e.code === "23505") { setMsg({ kind: "err", text: "That time was just booked. Please pick another." }); setIso(null); setReloadKey((k) => k + 1); }
+      else setMsg({ kind: "err", text: "Not booked. " + friendlyError(e), retry: true });
+    }
+    setBusy(false);
+  }
+  return (
+    <Modal title="Schedule a visit" onClose={onClose}>
+      <p className="muted small">{p.title}</p>
+      {!done && <SlotPicker propertyId={p.id} value={iso} onChange={setIso} reloadKey={reloadKey} />}
+      {msg && <Msg kind={msg.kind} text={msg.text} onRetry={msg.retry ? book : undefined} />}
+      {!done && <button className="btn" style={{ marginTop: 8 }} disabled={busy} onClick={book}>Request visit</button>}
+    </Modal>
+  );
+}

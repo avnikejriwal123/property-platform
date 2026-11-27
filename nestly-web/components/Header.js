@@ -1,0 +1,38 @@
+"use client";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useApp, defaultName } from "./AppProvider";
+import { supabase } from "@/lib/api";
+
+export default function Header() {
+  const { user, compare, toast } = useApp();
+  const pathname = usePathname(), params = useSearchParams(), router = useRouter();
+  const type = params.get("type");
+  const link = (href, label, extra) => {
+    const [p, q] = href.split("?");
+    const active = p === pathname && (!q || (pathname === "/search" && q === `type=${type}`));
+    return <Link href={href} className={active ? "active" : ""}>{label}{extra}</Link>;
+  };
+  async function logout() {
+    await supabase.auth.signOut();
+    toast("Logged out"); router.push("/");
+  }
+  return (
+    <header className="site-header">
+      <Link className="brand" href="/">🏠 <span>Nestly</span></Link>
+      <nav className="nav">
+        {link("/search?type=sale", "Buy")}
+        {link("/search?type=rent", "Rent")}
+        {link("/favourites", "♥ Favourites")}
+        {link("/compare", "Compare ", compare.length > 0 && <span className="pill">{compare.length}</span>)}
+        {link("/visits", "My visits")}
+        <Link href="/seller" className={"seller-link" + (pathname.startsWith("/seller") ? " active" : "")}>Seller side</Link>
+      </nav>
+      <div className="auth-box">
+        {user
+          ? <><Link href="/account" style={{ color: "#fff" }}>{defaultName(user)}</Link><button className="btn btn-small btn-ghost" onClick={logout}>Log out</button></>
+          : <Link className="btn btn-small btn-gold" href="/login">Log in / Sign up</Link>}
+      </div>
+    </header>
+  );
+}

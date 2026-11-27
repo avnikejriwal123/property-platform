@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "nestly-web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "nestly-web", "run", "dev"],
+      "port": 3001
+    },
+    {
+      "name": "nestly-api",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "api-server", "start"],
+      "port": 3000
+    }
+  ]
+}
