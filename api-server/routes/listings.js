@@ -1,0 +1,114 @@
+// Public listing APIs: search, one property, photos, 360° tour, taken visit times, page views.
+import { Router } from "express";
+import { check, handle, getFeatures, ApiError } from "../lib/supabase.js";
+import { myOwner } from "./me.js";
+
+const r = Router();
+
+// ---------- search ----------
+const STOPWORDS = new Set(["in", "for", "at", "near", "the", "a", "an", "of", "to", "and", "with", "rent", "rental", "buy", "sale", "sell", "home", "homes", "flat", "flats", "property", "properties"]);
+const TYPE_WORDS = { apartment: "apartment", apartments: "apartment", villa: "villa", villas: "villa", plot: "plot", plots: "plot", house: "independent_house", houses: "independent_house" };
+const clean = (s) => String(s || "").replace(/[,()%*\\]/g, "").trim();
+
+// "2BHK in Indiranagar" -> { bedrooms: 2, words: ["indiranagar"] }
+function parseKeyword(text) {
+  let rest = String(text || "").trim(), bedrooms = null, type = null;
+  const m = rest.match(/(\d+)\s*-?\s*bhk/i);
+  if (m) { bedrooms = parseInt(m[1], 10); rest = rest.replace(m[0], " "); }
+  else if (/\bstudio(s)?\b/i.test(rest)) { bedrooms = 0; rest = rest.replace(/\bstudio(s)?\b/i, " "); }
+  const words = [];
+  rest.toLowerCase().split(/\s+/).forEach((w) => {
+    w = clean(w);
+    if (!w || STOPWORDS.has(w)) return;
+    if (TYPE_WORDS[w]) { type = TYPE_WORDS[w]; return; }
+    words.push(w);
+  });
+  return { bedrooms, type, words };
+}
+const numOrNull = (v) => (v === undefined || v === "" || isNaN(Number(v)) ? null : Number(v));
+function effectivePrice(p, mode) { return mode === "sale" && p.listing_type === "rent" && p.sale_price != null ? Number(p.sale_price) : Number(p.price); }
+
+// GET /api/properties?type=rent&q=2BHK+in+Indiranagar&bedrooms=2&sort=price_asc ...
+r.get("/properties", handle(async (req, res) => {
+  const f = req.query, feat = await getFeatures();
+  let q = req.sb.from("properties_feed").select("*");
+  const mode = f.type === "rent" || f.type === "sale" ? f.type : "";
+  if (mode === "rent") q = q.eq("listing_type", "rent");
+  if (mode === "sale") q = feat.stage1 ? q.or("listing_type.eq.sale,sale_price.not.is.null") : q.eq("listing_type", "sale");
+  const kw = parseKeyword(f.q);
+  if (!f.bedrooms && kw.bedrooms !== null) q = q.eq("bedrooms", kw.bedrooms);          // the dropdown wins over the keyword
+  kw.words.forEach((w) => { q = q.or(`city.ilike.%${w}%,locality.ilike.%${w}%,title.ilike.%${w}%`); });
+  const propType = f.property_type || kw.type;
+  if (propType) q = q.eq("property_type", propType);
+  if (f.category && feat.stage1) q = q.eq("category", f.category);
+  if (f.location) { const l = clean(f.location); if (l) q = q.or(`city.ilike.%${l}%,locality.ilike.%${l}%`); }
+  const lo = numOrNull(f.price_min), hi = numOrNull(f.price_max);
+  if (mode === "sale" && feat.stage1 && (lo !== null || hi !== null)) {
+    const part = (col) => [lo !== null ? `${col}.gte.${lo}` : "", hi !== null ? `${col}.lte.${hi}` : ""].filter(Boolean).join(",");
+    q = q.or(`and(listing_type.eq.sale,${part("price")}),and(listing_type.eq.rent,${part("sale_price")})`);
+  } else { if (lo !== null) q = q.gte("price", lo); if (hi !== null) q = q.lte("price", hi); }
+  if (f.bedrooms === "studio") q = q.eq("bedrooms", 0);
+  else if (numOrNull(f.bedrooms) !== null) q = f.bedrooms === "4" ? q.gte("bedrooms", 4) : q.eq("bedrooms", Number(f.bedrooms));
+  if (numOrNull(f.bathrooms) !== null) q = q.gte("bathrooms", Number(f.bathrooms));
+  if (numOrNull(f.area_min) !== null) q = q.gte("area_sqft", Number(f.area_min));
+  if (f.furnishing) q = q.eq("furnishing", f.furnishing);
+  const amenities = String(f.amenities || "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (amenities.length) q = q.contains("amenities", amenities);                         // must have ALL selected
+  if (f.available_by) q = q.lte("available_from", f.available_by);
+  if (f.verified && feat.stage1) q = q.eq("verification_status", "verified");
+  const rows = check(await q.order("created_at", { ascending: false }).limit(300)) || [];
+  if (f.sort === "price_asc") rows.sort((a, b) => effectivePrice(a, mode) - effectivePrice(b, mode));
+  else if (f.sort === "price_desc") rows.sort((a, b) => effectivePrice(b, mode) - effectivePrice(a, mode));
+  else if (f.sort === "popular") rows.sort((a, b) => (b.view_count || 0) - (a.view_count || 0));
+  else if (f.sort === "area_desc") rows.sort((a, b) => Number(b.area_sqft || 0) - Number(a.area_sqft || 0));
+  res.json(rows);                                                                        // "newest" = already newest first
+}));
+
+// GET /api/properties/by-ids?ids=a,b,c   (favourites + compare)
+r.get("/properties/by-ids", handle(async (req, res) => {
+  const ids = String(req.query.ids || "").split(",").filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 100);
+  if (!ids.length) return res.json([]);
+  res.json(check(await req.sb.from("properties_feed").select("*").in("id", ids)) || []);
+}));
+
+// GET /api/properties/:id  -> { listing, status, isMine }
+// Public listings come from the view. A seller can also open their own draft.
+r.get("/properties/:id", handle(async (req, res) => {
+  const id = req.params.id;
+  const pub = check(await req.sb.from("properties_feed").select("*").eq("id", id).maybeSingle());
+  if (pub) {
+    const owner = req.user ? await myOwner(req) : null;
+    return res.json({ listing: pub, status: "published", isMine: false, ownedByMe: !!(owner && owner.id === pub.owner_id) });
+  }
+  if (req.user) {
+    const owner = await myOwner(req);
+    if (owner) {
+      const mine = check(await req.sb.from("properties").select("*").eq("id", id).eq("owner_id", owner.id).maybeSingle());
+      if (mine) return res.json({ listing: { ...mine, owner_name: owner.name }, status: mine.status, isMine: true });
+    }
+  }
+  throw new ApiError(404, "Property not found. It may have been unpublished.");
+}));
+
+r.get("/properties/:id/images", handle(async (req, res) => {
+  res.json(check(await req.sb.from("property_images").select("*").eq("property_id", req.params.id).order("sort_order")) || []);
+}));
+
+r.get("/properties/:id/panoramas", handle(async (req, res) => {
+  if (!(await getFeatures()).panoramas) return res.json([]);                          // table not created yet
+  res.json(check(await req.sb.from("property_panoramas").select("*").eq("property_id", req.params.id).order("sort_order")) || []);
+}));
+
+// Times already taken for visits (no visitor details are returned).
+r.get("/properties/:id/booked-slots", handle(async (req, res) => {
+  const rows = check(await req.sb.rpc("get_booked_slots", { p_property_id: req.params.id })) || [];
+  res.json(rows.map((x) => x.requested_time));
+}));
+
+// Adds 1 to the view count (for "Most popular"). Never fails loudly.
+r.post("/properties/:id/view", handle(async (req, res) => {
+  if ((await getFeatures()).stage1) await req.sb.rpc("record_view", { p_property_id: req.params.id });
+  res.json({ ok: true });
+}));
+
+export default r;

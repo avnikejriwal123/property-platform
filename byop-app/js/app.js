@@ -82,7 +82,7 @@ function setupInstall() {
     // don't call Supabase directly inside this callback; do it on the next tick
     setTimeout(async () => { await refreshUser(); await loadSavedIds(); renderAuthBox(); }, 0);
   });
-  try { await refreshUser(); await loadSavedIds(); } catch (e) { console.warn(e); }
+  try { await Promise.all([loadFeatures(), refreshUser()]); await loadSavedIds(); } catch (e) { console.warn(e); }
   renderAuthBox();
   window.addEventListener("hashchange", route);
   route();

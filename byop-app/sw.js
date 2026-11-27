@@ -1,6 +1,6 @@
 // Service worker: caches ONLY the app shell (HTML, CSS, JS, icons).
-// It NEVER touches requests to supabase.co (data, login, uploads).
-const VERSION = "v2";                      // change this on every release
+// It NEVER touches requests to supabase.co or to our own /api/ (data, login, uploads).
+const VERSION = "v3";                      // change this on every release
 const CACHE = "nestly-shell-" + VERSION;
 const SHELL = [
   "./", "index.html", "offline.html", "manifest.webmanifest",
@@ -33,6 +33,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.hostname.endsWith("supabase.co") || url.hostname.endsWith("supabase.in")) return;  // NEVER cache Supabase
   if (url.origin !== self.location.origin) return;        // other sites (e.g. photos): leave to the browser
+  if (url.pathname.startsWith("/api/")) return;          // NEVER cache our API (live data)
 
   // Page loads: network first, fall back to cached shell, then offline page
   if (req.mode === "navigate") {

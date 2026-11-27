@@ -1,8 +1,11 @@
-// All talking to Supabase lives here. We only use the PUBLISHABLE key.
+// All data goes through OUR Node.js API (/api/...). The Node server talks to Supabase.
+// supabase-js is used here ONLY for logging in / out (it keeps the login session in the browser).
 const db = supabase.createClient(APP_CONFIG.SUPABASE_URL, APP_CONFIG.SUPABASE_KEY);
+const API_BASE = APP_CONFIG.API_BASE || "/api";
 
 let currentUser = null;      // the logged-in auth user (or null)
 let savedIds = new Set();    // property ids this user has favourited
+let FEATURES = { stage1: false, panoramas: false };   // which database features exist (from /api/meta)
 
 async function refreshUser() {
   const { data } = await db.auth.getSession();
@@ -10,144 +13,64 @@ async function refreshUser() {
   return currentUser;
 }
 
+// Call our API. Sends the login token so the database knows who is asking.
+// `body` can be a plain object (sent as JSON) or FormData (file uploads).
+async function api(method, path, body) {
+  const headers = {};
+  const { data } = await db.auth.getSession();
+  if (data.session) headers.Authorization = "Bearer " + data.session.access_token;
+  let payload;
+  if (body instanceof FormData) payload = body;
+  else if (body !== undefined) { headers["Content-Type"] = "application/json"; payload = JSON.stringify(body); }
+  const res = await fetch(API_BASE + path, { method, headers, body: payload });
+  let out = null;
+  try { out = await res.json(); } catch {}
+  if (!res.ok) { const e = new Error((out && out.error) || `Request failed (${res.status})`); e.code = out && out.code; e.status = res.status; throw e; }
+  return out;
+}
+async function loadFeatures() { try { FEATURES = await api("GET", "/meta"); } catch {} }
+
 // ---------- profiles (created the first time they are needed) ----------
 function defaultName(user) {
   return (user.user_metadata && user.user_metadata.name) || (user.email || "User").split("@")[0];
 }
-async function getMyVisitor() {
-  if (!currentUser) return null;
-  const { data, error } = await db.from("visitors").select("*").eq("user_id", currentUser.id).maybeSingle();
-  if (error) throw error;
-  return data;
-}
-async function ensureVisitor() {
-  if (!currentUser) throw new Error("Please log in first.");
-  const existing = await getMyVisitor();
-  if (existing) return existing;
-  const { data, error } = await db.from("visitors")
-    .insert({ user_id: currentUser.id, name: defaultName(currentUser), email: currentUser.email })
-    .select().single();
-  if (error) throw error;
-  return data;
-}
-async function getMyOwner() {
-  if (!currentUser) return null;
-  const { data, error } = await db.from("owners").select("*").eq("user_id", currentUser.id).maybeSingle();
-  if (error) throw error;
-  return data;
-}
-async function ensureOwner() {
-  if (!currentUser) throw new Error("Please log in first.");
-  const existing = await getMyOwner();
-  if (existing) return existing;
-  const { data, error } = await db.from("owners")
-    .insert({ user_id: currentUser.id, name: defaultName(currentUser), email: currentUser.email })
-    .select().single();
-  if (error) throw error;
-  return data;
-}
+async function getMe() { return currentUser ? api("GET", "/me") : { visitor: null, owner: null }; }
+async function getMyVisitor() { return (await getMe()).visitor; }
+async function getMyOwner() { return (await getMe()).owner; }
+async function ensureVisitor() { if (!currentUser) throw new Error("Please log in first."); return api("POST", "/me/visitor"); }
+async function ensureOwner() { if (!currentUser) throw new Error("Please log in first."); return api("POST", "/me/owner"); }
 
 // ---------- favourites ----------
 async function loadSavedIds() {
   savedIds = new Set();
   if (!currentUser) return;
-  const { data } = await db.from("saved_properties").select("property_id");
-  (data || []).forEach((r) => savedIds.add(r.property_id));
+  try { (await api("GET", "/saved")).forEach((r) => savedIds.add(r.property_id)); } catch (e) { console.warn(e); }
 }
 async function toggleSaved(propertyId) {
-  const visitor = await ensureVisitor();
-  if (savedIds.has(propertyId)) {
-    const { error } = await db.from("saved_properties").delete().eq("visitor_id", visitor.id).eq("property_id", propertyId);
-    if (error) throw error;
-    savedIds.delete(propertyId); return false;
-  }
-  const { error } = await db.from("saved_properties").insert({ visitor_id: visitor.id, property_id: propertyId });
-  if (error) throw error;
-  savedIds.add(propertyId); return true;
+  if (savedIds.has(propertyId)) { await api("DELETE", `/saved/${propertyId}`); savedIds.delete(propertyId); return false; }
+  await api("POST", `/saved/${propertyId}`); savedIds.add(propertyId); return true;
 }
 
-// ---------- search ----------
-const STOPWORDS = new Set(["in", "for", "at", "near", "the", "a", "an", "of", "to", "and", "with", "rent", "rental", "buy", "sale", "sell", "home", "homes", "flat", "flats", "property", "properties"]);
-const TYPE_WORDS = { apartment: "apartment", apartments: "apartment", villa: "villa", villas: "villa", plot: "plot", plots: "plot", house: "independent_house", houses: "independent_house" };
-
-// "2BHK in Indiranagar" -> { bedrooms: 2, words: ["indiranagar"] }
-function parseKeyword(text) {
-  let rest = (text || "").trim(), bedrooms = null, type = null;
-  const m = rest.match(/(\d+)\s*-?\s*bhk/i);
-  if (m) { bedrooms = parseInt(m[1], 10); rest = rest.replace(m[0], " "); }
-  else if (/\bstudio(s)?\b/i.test(rest)) { bedrooms = 0; rest = rest.replace(/\bstudio(s)?\b/i, " "); }
-  const words = [];
-  rest.toLowerCase().split(/\s+/).forEach((w) => {
-    w = w.replace(/[,()%*]/g, "");
-    if (!w || STOPWORDS.has(w)) return;
-    if (TYPE_WORDS[w]) { type = TYPE_WORDS[w]; return; }
-    words.push(w);
-  });
-  return { bedrooms, type, words };
-}
-
+// ---------- search (the filtering happens on the Node server) ----------
 // The price a buyer sees depends on Buy/Rent: a "rent and sale" listing has price (rent) AND sale_price.
 function effectivePrice(p, mode) { return mode === "sale" && p.listing_type === "rent" && p.sale_price != null ? Number(p.sale_price) : Number(p.price); }
 function offerLabel(p) { return p.sale_price != null ? "Rent & Buy" : p.listing_type === "rent" ? "For rent" : "For sale"; }
 
 async function searchListings(f) {
-  let q = db.from("properties_feed").select("*");
-  const mode = f.type || "";
-  if (mode === "rent") q = q.eq("listing_type", "rent");
-  if (mode === "sale") q = q.or("listing_type.eq.sale,sale_price.not.is.null");   // for sale OR rent-and-sale
-  const kw = parseKeyword(f.q);
-  const bedrooms = f.bedrooms ? null : kw.bedrooms;   // the dropdown wins over the keyword
-  if (bedrooms !== null) q = q.eq("bedrooms", bedrooms);
-  kw.words.forEach((w) => { q = q.or(`city.ilike.%${w}%,locality.ilike.%${w}%,title.ilike.%${w}%`); });
-  const propType = f.property_type || kw.type;
-  if (propType) q = q.eq("property_type", propType);
-  if (f.category) q = q.eq("category", f.category);
-  if (f.location) { const l = f.location.replace(/[,()%*]/g, ""); q = q.or(`city.ilike.%${l}%,locality.ilike.%${l}%`); }
-  // budget (separate for rent and buy)
-  const lo = f.price_min ? Number(f.price_min) : null, hi = f.price_max ? Number(f.price_max) : null;
-  if (mode === "sale") {
-    const part = (col) => [lo !== null ? `${col}.gte.${lo}` : "", hi !== null ? `${col}.lte.${hi}` : ""].filter(Boolean).join(",");
-    if (lo !== null || hi !== null) q = q.or(`and(listing_type.eq.sale,${part("price")}),and(listing_type.eq.rent,${part("sale_price")})`);
-  } else { if (lo !== null) q = q.gte("price", lo); if (hi !== null) q = q.lte("price", hi); }
-  if (f.bedrooms === "studio") q = q.eq("bedrooms", 0);
-  else if (f.bedrooms) q = f.bedrooms === "4" ? q.gte("bedrooms", 4) : q.eq("bedrooms", Number(f.bedrooms));
-  if (f.bathrooms) q = q.gte("bathrooms", Number(f.bathrooms));
-  if (f.area_min) q = q.gte("area_sqft", Number(f.area_min));
-  if (f.furnishing) q = q.eq("furnishing", f.furnishing);
-  if (f.amenities && f.amenities.length) q = q.contains("amenities", f.amenities);   // must have ALL selected
-  if (f.available_by) q = q.lte("available_from", f.available_by);
-  if (f.verified) q = q.eq("verification_status", "verified");
-  const { data, error } = await q.order("created_at", { ascending: false }).limit(300);
-  if (error) throw error;
-  const rows = data || [];
-  if (f.sort === "price_asc") rows.sort((a, b) => effectivePrice(a, mode) - effectivePrice(b, mode));
-  else if (f.sort === "price_desc") rows.sort((a, b) => effectivePrice(b, mode) - effectivePrice(a, mode));
-  else if (f.sort === "popular") rows.sort((a, b) => (b.view_count || 0) - (a.view_count || 0));
-  else if (f.sort === "area_desc") rows.sort((a, b) => Number(b.area_sqft || 0) - Number(a.area_sqft || 0));
-  return rows;                                       // "newest" / relevance = already newest first
+  const params = {};
+  Object.entries(f || {}).forEach(([k, v]) => { if (v && !(Array.isArray(v) && !v.length)) params[k] = Array.isArray(v) ? v.join(",") : v; });
+  return api("GET", "/properties?" + new URLSearchParams(params));
 }
+async function getPropertiesByIds(ids) { return ids.length ? api("GET", "/properties/by-ids?ids=" + ids.join(",")) : []; }
 
 // ---------- one listing ----------
-// Public listings come from the view. If it isn't public, the seller can still open their own draft.
+// Public listing, or the seller's own draft. Returns null if it isn't found.
 async function getListing(id) {
-  const pub = await db.from("properties_feed").select("*").eq("id", id).maybeSingle();
-  if (pub.error) throw pub.error;
-  if (pub.data) return { listing: pub.data, status: "published", isMine: false };
-  if (currentUser) {
-    const owner = await getMyOwner();
-    if (owner) {
-      const mine = await db.from("properties").select("*").eq("id", id).eq("owner_id", owner.id).maybeSingle();
-      if (mine.error) throw mine.error;
-      if (mine.data) return { listing: { ...mine.data, owner_name: owner.name }, status: mine.data.status, isMine: true };
-    }
-  }
-  return null;
+  try { return await api("GET", `/properties/${id}`); }
+  catch (e) { if (e.status === 404) return null; throw e; }
 }
-async function getImages(id) {
-  const { data, error } = await db.from("property_images").select("*").eq("property_id", id).order("sort_order");
-  if (error) throw error;
-  return data || [];
-}
+async function getImages(id) { return api("GET", `/properties/${id}/images`); }
+async function getPanoramas(id) { return api("GET", `/properties/${id}/panoramas`); }
 
 // ---------- visit slots (30 min, 9:00 AM – 7:30 PM India time) ----------
 function buildSlots(dateStr) {
@@ -160,9 +83,8 @@ function buildSlots(dateStr) {
   return out;
 }
 async function getBookedSlots(propertyId) {
-  const { data, error } = await db.rpc("get_booked_slots", { p_property_id: propertyId });
-  if (error) throw error;
-  return new Set((data || []).map((r) => new Date(r.requested_time).getTime()));
+  const times = await api("GET", `/properties/${propertyId}/booked-slots`);
+  return new Set(times.map((t) => new Date(t).getTime()));
 }
 // Draws a date box + slot buttons into `box`. Returns { value() } with the chosen ISO time.
 async function mountSlotPicker(box, propertyId) {
@@ -191,4 +113,4 @@ async function mountSlotPicker(box, propertyId) {
 }
 
 // Adds 1 to a listing's view count (used for "Most popular"). Errors are ignored on purpose.
-function recordView(id) { try { db.rpc("record_view", { p_property_id: id }).then(() => {}, () => {}); } catch {} }
+function recordView(id) { api("POST", `/properties/${id}/view`).catch(() => {}); }

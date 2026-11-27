@@ -40,6 +40,9 @@ function priceLine(p, mode) {
   return `<div class="price">${esc(priceText(p))}</div>${extra}`;
 }
 
+// Parts marked class="s1" need the Stage 1 database update; hide them until it is pushed.
+function hideMissingFeatures(root) { if (!FEATURES.stage1) $$(".s1", root).forEach((el) => (el.hidden = true)); }
+
 // ---------- property card ----------
 function cardHTML(p, mode = "") {
   const saved = savedIds.has(p.id), cmp = getCompare().includes(p.id);
@@ -97,9 +100,9 @@ async function viewHome(app) {
     <div class="container home">
       <section><div class="sec-head"><h2>Featured properties</h2><a href="#/search?sort=popular">See all →</a></div><div id="h-featured" class="spinner">Loading…</div></section>
       <section><h2>Explore by property type</h2><div class="tiles">
-        <a class="tile" href="#/search?category=flat"><span>🏢</span><strong>Flats</strong><small>1–4 BHK homes</small></a>
-        <a class="tile" href="#/search?category=studio&type=rent"><span>🛋️</span><strong>Studio apartments</strong><small>Compact &amp; smart</small></a>
-        <a class="tile" href="#/search?category=luxury"><span>✨</span><strong>Luxury apartments</strong><small>Premium amenities</small></a>
+        <a class="tile" href="#/search?property_type=apartment"><span>🏢</span><strong>Flats</strong><small>1–4 BHK homes</small></a>
+        <a class="tile" href="#/search?bedrooms=studio&type=rent"><span>🛋️</span><strong>Studio apartments</strong><small>Compact &amp; smart</small></a>
+        <a class="tile s1" href="#/search?category=luxury"><span>✨</span><strong>Luxury apartments</strong><small>Premium amenities</small></a>
         <a class="tile" href="#/search?type=rent&price_max=25000"><span>💰</span><strong>Budget-friendly</strong><small>Rent under ₹25,000</small></a></div></section>
       <section><div class="sec-head"><h2>Top picks for you</h2></div>
         <p class="small muted" style="margin-top:-8px">Picked from the newest verified homes. Smart AI matching arrives in a later release.</p><div id="h-picks" class="spinner">Loading…</div></section>
@@ -108,17 +111,19 @@ async function viewHome(app) {
         <div class="step"><span class="n">2</span><strong>Look around</strong><p class="small muted">Drag or swipe to rotate, scroll or pinch to zoom, go full screen.</p></div>
         <div class="step"><span class="n">3</span><strong>Walk room to room</strong><p class="small muted">Tap the arrows or room buttons to move from living room to bedroom, kitchen and balcony.</p></div></div>
         <p class="small muted">The sample tours on this demo are drawn rooms; sellers add real 360° photos for their own homes.</p></section>
-      <section><div class="sec-head"><h2>Verified properties</h2><a href="#/search?verified=1">See all →</a></div><div id="h-verified" class="spinner">Loading…</div></section>
+      <section class="s1"><div class="sec-head"><h2>Verified properties</h2><a href="#/search?verified=1">See all →</a></div><div id="h-verified" class="spinner">Loading…</div></section>
       <section class="cta"><div><h2>Own a home? List it for free.</h2><p>Reach buyers and tenants directly. Add photos, a floor plan and a 360° tour, and manage visit requests in one dashboard.</p></div>
         <a class="btn btn-gold" href="#/seller">List Your Property</a></section>
     </div>`;
+  hideMissingFeatures(app);
   $$("#seg button").forEach((b) => b.onclick = () => { type = b.dataset.t; $$("#seg button").forEach((x) => x.classList.toggle("on", x === b)); });
   $("#home-search").onsubmit = (e) => { e.preventDefault(); location.hash = "#/search?" + new URLSearchParams({ type, q: $("#home-q").value.trim() }); };
   async function load() {
     try {
       const rows = await searchListings({ sort: "newest" });
       const fill = (id, list) => { const el = $(id); el.className = ""; el.innerHTML = list.length ? `<div class="cards">${list.map((p) => cardHTML(p)).join("")}</div>` : '<div class="empty">Nothing here yet.</div>'; wireCards(el); };
-      const verified = rows.filter((r) => r.verification_status === "verified");
+      // Until the Stage 1 database update is pushed there are no verification badges, so "top picks" = newest.
+      const verified = FEATURES.stage1 ? rows.filter((r) => r.verification_status === "verified") : rows;
       fill("#h-featured", [...rows].sort((a, b) => (b.view_count || 0) - (a.view_count || 0)).slice(0, 6));
       fill("#h-picks", verified.slice(0, 3));
       fill("#h-verified", verified.slice(3, 9));
@@ -143,7 +148,7 @@ async function viewSearch(app) {
       <button class="btn" type="submit">Search</button></form>
     <div class="layout">
       <aside class="filters card"><h3>Filters</h3><form id="filters">
-        <div class="field"><label>Category</label><select name="category"><option value="">Any</option><option value="flat" ${sel(f.category, "flat")}>Flats</option><option value="studio" ${sel(f.category, "studio")}>Studio apartments</option><option value="luxury" ${sel(f.category, "luxury")}>Luxury apartments</option></select></div>
+        <div class="field s1"><label>Category</label><select name="category"><option value="">Any</option><option value="flat" ${sel(f.category, "flat")}>Flats</option><option value="studio" ${sel(f.category, "studio")}>Studio apartments</option><option value="luxury" ${sel(f.category, "luxury")}>Luxury apartments</option></select></div>
         <div class="field"><label>Configuration</label><select name="bedrooms"><option value="">Any</option><option value="studio" ${sel(f.bedrooms, "studio")}>Studio</option>
           ${["1", "2", "3", "4"].map((n) => `<option value="${n}" ${sel(f.bedrooms, n)}>${n === "4" ? "4+ BHK" : n + " BHK"}</option>`).join("")}</select></div>
         <div class="field"><label>Location (city or locality)</label><input name="location" value="${esc(f.location)}" placeholder="e.g. Koramangala"></div>
@@ -159,17 +164,18 @@ async function viewSearch(app) {
         <div class="field"><label>Amenities (must have all)</label><div class="checks">
           ${FILTER_AM.map((a) => `<label><input type="checkbox" name="amenities" value="${a}" ${f.amenities.includes(a) ? "checked" : ""}> ${a}</label>`).join("")}</div></div>
         <div class="field"><label>Available by (rentals)</label><input name="available_by" type="date" value="${esc(f.available_by)}"></div>
-        <div class="field"><label class="inline"><input type="checkbox" name="verified" value="1" ${f.verified ? "checked" : ""}> Verified listings only</label></div>
+        <div class="field s1"><label class="inline"><input type="checkbox" name="verified" value="1" ${f.verified ? "checked" : ""}> Verified listings only</label></div>
         <button class="btn" type="submit" style="width:100%">Apply filters</button>
         <button class="btn btn-ghost" type="button" id="clear" style="width:100%;margin-top:8px">Clear</button>
       </form></aside>
       <section><div class="results-head"><strong id="count">Searching…</strong>
         <label style="margin:0">Sort: <select id="sort" style="width:auto">
           <option value="newest" ${sel(f.sort, "newest")}>Newest listings</option><option value="price_asc" ${sel(f.sort, "price_asc")}>Price: low to high</option>
-          <option value="price_desc" ${sel(f.sort, "price_desc")}>Price: high to low</option><option value="popular" ${sel(f.sort, "popular")}>Most popular</option>
+          <option value="price_desc" ${sel(f.sort, "price_desc")}>Price: high to low</option>${FEATURES.stage1 ? `<option value="popular" ${sel(f.sort, "popular")}>Most popular</option>` : ""}
           <option value="area_desc" ${sel(f.sort, "area_desc")}>Area: largest to smallest</option></select></label></div>
         <div id="results" class="spinner">Loading…</div></section></div></div>`;
 
+  hideMissingFeatures(app);
   const go = (obj) => {
     const clean = {}; Object.entries(obj).forEach(([k, v]) => { if (v && !(Array.isArray(v) && !v.length)) clean[k] = Array.isArray(v) ? v.join(",") : v; });
     location.hash = "#/search?" + new URLSearchParams(clean);
@@ -289,10 +295,8 @@ function openEnquiry(p) {
     if (!message) { showMsg(msg, "err", "Please write a message."); return; }
     const btn = $("button[type=submit]", form); btn.disabled = true;
     try {
-      const visitor = await ensureVisitor();
-      const { error } = await db.from("inquiries").insert({ property_id: p.id, visitor_id: visitor.id, message });
-      if (error) throw error;
-      form.hidden = true; showMsg(msg, "ok", "Sent ✓ The seller will see your enquiry on their dashboard.");   // only AFTER Supabase says OK
+      await api("POST", "/inquiries", { property_id: p.id, message });
+      form.hidden = true; showMsg(msg, "ok", "Sent ✓ The seller will see your enquiry on their dashboard.");   // only AFTER the database says OK
     } catch (e) { showMsg(msg, "err", "Not sent. " + friendlyError(e), send); btn.disabled = false; }
   }
   form.onsubmit = (e) => { e.preventDefault(); send(); };
@@ -309,11 +313,9 @@ async function openVisit(p) {
     if (!iso) { showMsg(msg, "err", "Please pick a time slot."); return; }
     btn.disabled = true;
     try {
-      const visitor = await ensureVisitor();
-      const { error } = await db.from("tour_bookings").insert({ property_id: p.id, visitor_id: visitor.id, requested_time: iso });
-      if (error) throw error;
+      await api("POST", "/bookings", { property_id: p.id, requested_time: iso });
       $("#picker", body).hidden = true; btn.hidden = true;
-      showMsg(msg, "ok", `Booked ✓ Visit requested for ${fmtDateTime(iso)}. Status: requested. Track it under "My visits".`);   // only AFTER Supabase says OK
+      showMsg(msg, "ok", `Booked ✓ Visit requested for ${fmtDateTime(iso)}. Status: requested. Track it under "My visits".`);   // only AFTER the database says OK
     } catch (e) {
       btn.disabled = false;
       if (e && e.code === "23505") { showMsg(msg, "err", "That time was just booked. Please pick another."); picker.reload(); }
@@ -330,11 +332,9 @@ async function viewFavourites(app) {
   const box = $("#fav-list");
   async function load() {
     try {
-      const { data, error } = await db.from("saved_properties").select("property_id, created_at").order("created_at", { ascending: false });
-      if (error) throw error;
-      const ids = (data || []).map((r) => r.property_id);
-      let rows = [];
-      if (ids.length) { const r = await db.from("properties_feed").select("*").in("id", ids); if (r.error) throw r.error; rows = r.data || []; }
+      const ids = (await api("GET", "/saved")).map((r) => r.property_id);
+      const found = await getPropertiesByIds(ids);
+      const rows = ids.map((i) => found.find((r) => r.id === i)).filter(Boolean);   // newest saved first
       await loadSavedIds();
       box.className = "";
       box.innerHTML = rows.length ? `<div class="cards">${rows.map(cardHTML).join("")}</div>` : '<div class="empty">No favourites yet. Tap the ♡ on a property to save it.</div>';
@@ -352,8 +352,7 @@ async function viewCompare(app) {
   if (!ids.length) { box.className = "empty"; box.innerHTML = 'Nothing to compare yet. Tick "Compare" on up to 4 properties. <br><a class="btn" href="#/">Browse properties</a>'; return; }
   async function load() {
     try {
-      const { data, error } = await db.from("properties_feed").select("*").in("id", ids);
-      if (error) throw error;
+      const data = await getPropertiesByIds(ids);
       const rows = ids.map((i) => (data || []).find((r) => r.id === i)).filter(Boolean);
       if (rows.length !== ids.length) setCompare(rows.map((r) => r.id));   // drop listings that were unpublished
       box.className = "";
@@ -385,8 +384,7 @@ async function viewVisits(app) {
   const box = $("#v-list");
   async function load() {
     try {
-      const { data, error } = await db.from("tour_bookings").select("*, properties(id, title, city, locality)").order("requested_time", { ascending: false });
-      if (error) throw error;
+      const data = await api("GET", "/bookings/mine");
       box.className = "";
       if (!data.length) { box.innerHTML = '<div class="empty">No visits yet. Open a property and tap "Schedule visit".</div>'; return; }
       box.innerHTML = data.map((b) => `<div class="row" data-id="${b.id}"><div class="info">
@@ -401,8 +399,8 @@ async function viewVisits(app) {
         const id = btn.closest(".row").dataset.id, status = btn.dataset.act;
         if (status === "cancelled" && !confirm("Cancel this visit?")) return;
         btn.disabled = true;
-        const { data: upd, error } = await db.from("tour_bookings").update({ status }).eq("id", id).select();
-        if (error || !upd || !upd.length) { showMsg($("#v-msg"), "err", "Couldn't update: " + (error ? friendlyError(error) : "no change was saved."), load); btn.disabled = false; return; }
+        try { await api("PATCH", `/bookings/${id}`, { status }); }
+        catch (err) { showMsg($("#v-msg"), "err", "Couldn't update: " + friendlyError(err), load); btn.disabled = false; return; }
         toast(status === "confirmed" ? "Visit confirmed ✓" : "Visit cancelled"); load();
       });
     } catch (e) { box.className = ""; showMsg(box, "err", "Couldn't load visits: " + friendlyError(e), load); }
@@ -452,7 +450,7 @@ async function viewAccount(app) {
   if (!requireLogin("Log in to see your account.")) return;
   app.innerHTML = '<div class="container" style="max-width:520px"><div class="card"><h2>My account</h2><div id="acc">Loading…</div></div></div>';
   try {
-    const [visitor, owner] = [await getMyVisitor(), await getMyOwner()];
+    const { visitor, owner } = await getMe();
     const row = visitor || owner;
     $("#acc").innerHTML = `<p class="muted small">Signed in as ${esc(currentUser.email)}. Sellers see your name and phone only when you enquire or book a visit with them.</p>
       <form id="acc-form"><div class="field"><label>Name</label><input name="name" required maxlength="120" value="${esc(row ? row.name : defaultName(currentUser))}"></div>
@@ -461,18 +459,8 @@ async function viewAccount(app) {
     const form = $("#acc-form"), msg = $("#acc-msg");
     form.onsubmit = async (e) => {
       e.preventDefault();
-      const patch = { name: form.name.value.trim(), phone: form.phone.value.trim() || null };
       try {
-        for (const [table, r] of [["visitors", visitor], ["owners", owner]]) {
-          if (!r) continue;
-          const { error } = await db.from(table).update(patch).eq("id", r.id);
-          if (error) throw error;
-        }
-        if (!visitor && !owner) {
-          const v = await ensureVisitor();
-          const { error } = await db.from("visitors").update(patch).eq("id", v.id);
-          if (error) throw error;
-        }
+        await api("PATCH", "/me", { name: form.name.value.trim(), phone: form.phone.value.trim() });
         showMsg(msg, "ok", "Saved ✓");
       } catch (err) { showMsg(msg, "err", "Not saved. " + friendlyError(err)); }
     };

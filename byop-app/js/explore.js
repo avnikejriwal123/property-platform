@@ -34,8 +34,7 @@ async function mountTour(box, propertyId) {
   destroyTour();
   let rows;
   try {
-    const { data, error } = await db.from("property_panoramas").select("*").eq("property_id", propertyId).order("sort_order");
-    if (error) throw error; rows = data || [];
+    rows = await getPanoramas(propertyId);
   } catch (e) { showMsg(box, "err", "Couldn't load the 360° tour: " + friendlyError(e), () => mountTour(box, propertyId)); return; }
   if (!rows.length) { box.innerHTML = '<p class="np muted">No 360° tour has been added for this property yet.</p>'; return; }
   if (typeof pannellum === "undefined") { box.innerHTML = '<p class="muted">The 360° viewer could not be loaded.</p>'; return; }

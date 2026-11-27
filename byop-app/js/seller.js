@@ -7,14 +7,15 @@ const MAX_IMG = 5 * 1024 * 1024;
 async function setPublished(id, publish, btn, msgBox, onDone) {
   const run = async () => {
     btn.disabled = true;
-    const { data, error } = await db.from("properties").update({ status: publish ? "published" : "draft" }).eq("id", id).select();
+    try { await api("POST", `/seller/properties/${id}/status`, { status: publish ? "published" : "draft" }); }
+    catch (e) { btn.disabled = false; showMsg(msgBox, "err", (publish ? "Not published. " : "Not unpublished. ") + friendlyError(e), run); return; }
     btn.disabled = false;
-    if (error || !data || !data.length) { showMsg(msgBox, "err", (publish ? "Not published. " : "Not unpublished. ") + (error ? friendlyError(error) : "No change was saved."), run); return; }
     toast(publish ? "Published ✓ It now appears in search." : "Unpublished ✓ It is hidden from buyers.");
     onDone();
   };
   if (publish) {
-    const { data } = await db.from("properties").select("cover_image_url").eq("id", id).maybeSingle();
+    let data = null;
+    try { data = (await api("GET", `/seller/properties/${id}`)).listing; } catch {}
     if (data && !data.cover_image_url && !confirm("This listing has no photos yet. Publish anyway?")) return;
   }
   run();
@@ -53,8 +54,9 @@ async function viewSeller(app) {
 // ---------- listings tab ----------
 async function sellerListings(body, owner) {
   async function load() {
-    const { data, error } = await db.from("properties").select("*").eq("owner_id", owner.id).order("created_at", { ascending: false });
-    if (error) { showMsg(body, "err", "Couldn't load listings: " + friendlyError(error), load); return; }
+    let data;
+    try { data = await api("GET", "/seller/properties"); }
+    catch (e) { showMsg(body, "err", "Couldn't load listings: " + friendlyError(e), load); return; }
     const active = data.filter((p) => p.status === "published"), inactive = data.filter((p) => p.status !== "published");
     const row = (p) => `<div class="row" data-id="${p.id}"><div class="info" style="display:flex;gap:12px">
         <img src="${esc(p.cover_image_url || PLACEHOLDER)}" alt="" style="width:96px;height:72px;object-fit:cover;border-radius:8px">
@@ -72,13 +74,13 @@ async function sellerListings(body, owner) {
     $$("[data-pub]", body).forEach((b) => b.onclick = () => setPublished(b.closest(".row").dataset.id, b.dataset.pub === "1", b, msg, load));
     $$("[data-close]", body).forEach((b) => b.onclick = async () => {
       if (!confirm(`Mark as ${b.dataset.close}? It will be hidden from buyers.`)) return;
-      const { error } = await db.from("properties").update({ status: b.dataset.close }).eq("id", b.closest(".row").dataset.id);
-      if (error) showMsg(msg, "err", friendlyError(error)); else { toast("Updated ✓"); load(); }
+      try { await api("POST", `/seller/properties/${b.closest(".row").dataset.id}/status`, { status: b.dataset.close }); toast("Updated ✓"); load(); }
+      catch (e) { showMsg(msg, "err", friendlyError(e)); }
     });
     $$("[data-del]", body).forEach((b) => b.onclick = async () => {
       if (!confirm("Permanently delete this listing and its enquiries/visits? This cannot be undone.")) return;
-      const { error } = await db.from("properties").delete().eq("id", b.closest(".row").dataset.id);
-      if (error) showMsg(msg, "err", friendlyError(error)); else { toast("Deleted"); load(); }
+      try { await api("DELETE", `/seller/properties/${b.closest(".row").dataset.id}`); toast("Deleted"); load(); }
+      catch (e) { showMsg(msg, "err", friendlyError(e)); }
     });
   }
   load();
@@ -87,8 +89,9 @@ async function sellerListings(body, owner) {
 // ---------- enquiries tab ----------
 async function sellerEnquiries(body) {
   async function load() {
-    const { data, error } = await db.from("inquiries").select("*, visitors(name, phone, email), properties(id, title)").order("created_at", { ascending: false });
-    if (error) { showMsg(body, "err", "Couldn't load enquiries: " + friendlyError(error), load); return; }
+    let data;
+    try { data = await api("GET", "/seller/inquiries"); }
+    catch (e) { showMsg(body, "err", "Couldn't load enquiries: " + friendlyError(e), load); return; }
     body.innerHTML = data.length ? data.map((q) => `<div class="row"><div class="info">
         <strong>${q.properties ? `<a href="#/seller/preview/${q.properties.id}">${esc(q.properties.title)}</a>` : "Listing"}</strong>
         <span class="muted small"> · ${esc(fmtDateTime(q.created_at))}</span>
@@ -103,16 +106,17 @@ async function sellerEnquiries(body) {
 // ---------- visit requests tab ----------
 async function sellerVisits(body) {
   async function update(id, patch, msgBox) {
-    const { data, error } = await db.from("tour_bookings").update(patch).eq("id", id).select();
-    if (error || !data || !data.length) {
-      const text = error && error.code === "23505" ? "That time was just booked. Please pick another." : "Not saved. " + (error ? friendlyError(error) : "No change was made.");
-      showMsg(msgBox, "err", text); return false;
+    try { await api("PATCH", `/bookings/${id}`, patch); }
+    catch (e) {
+      showMsg(msgBox, "err", e.code === "23505" ? "That time was just booked. Please pick another." : "Not saved. " + friendlyError(e));
+      return false;
     }
     toast("Updated ✓"); load(); return true;
   }
   async function load() {
-    const { data, error } = await db.from("tour_bookings").select("*, visitors(name, phone, email), properties(id, title)").order("requested_time", { ascending: false });
-    if (error) { showMsg(body, "err", "Couldn't load visits: " + friendlyError(error), load); return; }
+    let data;
+    try { data = await api("GET", "/seller/bookings"); }
+    catch (e) { showMsg(body, "err", "Couldn't load visits: " + friendlyError(e), load); return; }
     body.innerHTML = '<div id="v-msg"></div>' + (data.length ? data.map((b) => {
       const s = b.status, btn = (a, label, cls = "") => `<button class="btn btn-small ${cls}" data-act="${a}">${label}</button>`;
       return `<div class="row" data-id="${b.id}" data-prop="${b.properties ? b.properties.id : ""}"><div class="info">
@@ -154,24 +158,11 @@ async function openReschedule(propertyId, bookingId, update, msgBox) {
 }
 
 // ---------- create / edit listing ----------
-function storagePathFromUrl(url) {
-  const marker = `/object/public/${APP_CONFIG.BUCKET}/`;
-  const i = url.indexOf(marker);
-  return i === -1 ? null : decodeURIComponent(url.slice(i + marker.length));
-}
 function checkImage(file) {
   if (!ALLOWED_IMG.includes(file.type)) return `"${file.name}" is not allowed. Use JPG, PNG or WEBP.`;
   if (file.size > MAX_IMG) return `"${file.name}" is bigger than 5 MB.`;
   return null;
 }
-async function uploadImage(propertyId, file, tag) {
-  const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-  const path = `${currentUser.id}/${propertyId}/${Date.now()}-${tag}-${safe}`;       // must start with the user's id
-  const { error } = await db.storage.from(APP_CONFIG.BUCKET).upload(path, file, { contentType: file.type, upsert: false });
-  if (error) throw error;
-  return db.storage.from(APP_CONFIG.BUCKET).getPublicUrl(path).data.publicUrl;
-}
-
 async function viewListingForm(app, editId) {
   if (!requireLogin("Log in to use the seller side.")) return;
   app.innerHTML = '<div class="container spinner">Loading…</div>';
@@ -180,10 +171,10 @@ async function viewListingForm(app, editId) {
     owner = await getMyOwner();
     if (!owner) { location.hash = "#/seller"; return; }
     if (editId) {
-      const r = await db.from("properties").select("*").eq("id", editId).eq("owner_id", owner.id).maybeSingle();
-      if (r.error) throw r.error;
-      if (!r.data) { app.innerHTML = '<div class="container empty">Listing not found.</div>'; return; }
-      p = r.data; images = await getImages(editId);
+      let r;
+      try { r = await api("GET", `/seller/properties/${editId}`); }
+      catch (e) { if (e.status === 404) { app.innerHTML = '<div class="container empty">Listing not found.</div>'; return; } throw e; }
+      p = r.listing; images = r.images;
     }
   } catch (e) { app.innerHTML = '<div class="container" id="err"></div>'; showMsg($("#err"), "err", friendlyError(e), () => viewListingForm(app, editId)); return; }
 
@@ -243,22 +234,16 @@ async function viewListingForm(app, editId) {
     if (!confirm("Remove this photo?")) return;
     const fig = b.closest("figure"), img = images.find((i) => i.id === fig.dataset.id);
     try {
-      const { error } = await db.from("property_images").delete().eq("id", img.id);
-      if (error) throw error;
-      const path = storagePathFromUrl(img.image_url); if (path) await db.storage.from(APP_CONFIG.BUCKET).remove([path]);
+      await api("DELETE", `/seller/images/${img.id}`);                         // the server also keeps the cover photo in step
       images = images.filter((i) => i.id !== img.id); fig.remove();
-      const first = images[0] ? images[0].image_url : null;                       // keep the cover in step
-      await db.from("properties").update({ cover_image_url: first }).eq("id", editId);
       toast("Photo removed");
     } catch (e) { showMsg(msg, "err", friendlyError(e)); }
   });
   const fpRm = $("#fp-rm", form);
   if (fpRm) fpRm.onclick = async () => {
     if (!confirm("Remove the floor plan?")) return;
-    const old = p.floor_plan_url;
-    const { error } = await db.from("properties").update({ floor_plan_url: null }).eq("id", editId);
-    if (error) { showMsg(msg, "err", friendlyError(error)); return; }
-    const path = storagePathFromUrl(old); if (path) await db.storage.from(APP_CONFIG.BUCKET).remove([path]);
+    try { await api("DELETE", `/seller/properties/${editId}/floor-plan`); }
+    catch (e) { showMsg(msg, "err", friendlyError(e)); return; }
     p.floor_plan_url = null; $("#fp-now").innerHTML = ""; toast("Floor plan removed");
   };
 
@@ -283,27 +268,18 @@ async function viewListingForm(app, editId) {
       amenities, video_url: video };
     const btn = $("button[type=submit]", f); btn.disabled = true; showMsg(msg, "info", "Saving…");
     try {
-      let saved;
-      if (savedId) { const r = await db.from("properties").update(row).eq("id", savedId).select().single(); if (r.error) throw r.error; saved = r.data; }
-      else { const r = await db.from("properties").insert({ ...row, owner_id: owner.id }).select().single(); if (r.error) throw r.error; saved = r.data; savedId = saved.id; }
+      if (savedId) await api("PATCH", `/seller/properties/${savedId}`, row);
+      else savedId = (await api("POST", "/seller/properties", row)).id;           // new listings start as drafts
       if (photos.length) {
         showMsg(msg, "info", "Uploading photos…");
-        const max = await db.from("property_images").select("sort_order").eq("property_id", savedId).order("sort_order", { ascending: false }).limit(1);
-        let next = max.data && max.data.length ? max.data[0].sort_order + 1 : 1;
-        let firstUrl = null;
-        for (let i = 0; i < photos.length; i++) {
-          const url = await uploadImage(savedId, photos[i], i);
-          const ins = await db.from("property_images").insert({ property_id: savedId, image_url: url, sort_order: next++ });
-          if (ins.error) throw ins.error;
-          if (!firstUrl) firstUrl = url;
-        }
-        if (!saved.cover_image_url && firstUrl) { const c = await db.from("properties").update({ cover_image_url: firstUrl }).eq("id", savedId); if (c.error) throw c.error; }
+        const fd = new FormData(); photos.forEach((file) => fd.append("photos", file));
+        await api("POST", `/seller/properties/${savedId}/images`, fd);            // the first photo becomes the cover
         f.photos.value = "";
       }
       if (plan) {
         showMsg(msg, "info", "Uploading floor plan…");
-        const url = await uploadImage(savedId, plan, "plan");
-        const u = await db.from("properties").update({ floor_plan_url: url }).eq("id", savedId); if (u.error) throw u.error;
+        const fd = new FormData(); fd.append("floorplan", plan);
+        await api("POST", `/seller/properties/${savedId}/floor-plan`, fd);
         f.floorplan.value = "";
       }
       delete form.dataset.dirty;
