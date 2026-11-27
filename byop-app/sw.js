@@ -1,11 +1,11 @@
 // Service worker: caches ONLY the app shell (HTML, CSS, JS, icons).
 // It NEVER touches requests to supabase.co (data, login, uploads).
-const VERSION = "v1";                      // change this on every release
+const VERSION = "v2";                      // change this on every release
 const CACHE = "nestly-shell-" + VERSION;
 const SHELL = [
   "./", "index.html", "offline.html", "manifest.webmanifest",
-  "css/style.css",
-  "js/vendor/supabase.js", "js/config.js", "js/utils.js", "js/data.js",
+  "css/style.css", "css/pannellum.css",
+  "js/vendor/supabase.js", "js/vendor/pannellum.js", "js/explore.js", "js/config.js", "js/utils.js", "js/data.js",
   "js/buyer.js", "js/seller.js", "js/app.js",
   "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/apple-touch-icon.png",
 ];

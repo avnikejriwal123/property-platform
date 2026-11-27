@@ -75,6 +75,7 @@ function parseKeyword(text) {
   let rest = (text || "").trim(), bedrooms = null, type = null;
   const m = rest.match(/(\d+)\s*-?\s*bhk/i);
   if (m) { bedrooms = parseInt(m[1], 10); rest = rest.replace(m[0], " "); }
+  else if (/\bstudio(s)?\b/i.test(rest)) { bedrooms = 0; rest = rest.replace(/\bstudio(s)?\b/i, " "); }
   const words = [];
   rest.toLowerCase().split(/\s+/).forEach((w) => {
     w = w.replace(/[,()%*]/g, "");
@@ -85,30 +86,45 @@ function parseKeyword(text) {
   return { bedrooms, type, words };
 }
 
+// The price a buyer sees depends on Buy/Rent: a "rent and sale" listing has price (rent) AND sale_price.
+function effectivePrice(p, mode) { return mode === "sale" && p.listing_type === "rent" && p.sale_price != null ? Number(p.sale_price) : Number(p.price); }
+function offerLabel(p) { return p.sale_price != null ? "Rent & Buy" : p.listing_type === "rent" ? "For rent" : "For sale"; }
+
 async function searchListings(f) {
   let q = db.from("properties_feed").select("*");
-  if (f.type) q = q.eq("listing_type", f.type);
+  const mode = f.type || "";
+  if (mode === "rent") q = q.eq("listing_type", "rent");
+  if (mode === "sale") q = q.or("listing_type.eq.sale,sale_price.not.is.null");   // for sale OR rent-and-sale
   const kw = parseKeyword(f.q);
   const bedrooms = f.bedrooms ? null : kw.bedrooms;   // the dropdown wins over the keyword
   if (bedrooms !== null) q = q.eq("bedrooms", bedrooms);
   kw.words.forEach((w) => { q = q.or(`city.ilike.%${w}%,locality.ilike.%${w}%,title.ilike.%${w}%`); });
   const propType = f.property_type || kw.type;
   if (propType) q = q.eq("property_type", propType);
+  if (f.category) q = q.eq("category", f.category);
   if (f.location) { const l = f.location.replace(/[,()%*]/g, ""); q = q.or(`city.ilike.%${l}%,locality.ilike.%${l}%`); }
-  if (f.price_min) q = q.gte("price", Number(f.price_min));
-  if (f.price_max) q = q.lte("price", Number(f.price_max));
-  if (f.bedrooms) q = f.bedrooms === "4" ? q.gte("bedrooms", 4) : q.eq("bedrooms", Number(f.bedrooms));
+  // budget (separate for rent and buy)
+  const lo = f.price_min ? Number(f.price_min) : null, hi = f.price_max ? Number(f.price_max) : null;
+  if (mode === "sale") {
+    const part = (col) => [lo !== null ? `${col}.gte.${lo}` : "", hi !== null ? `${col}.lte.${hi}` : ""].filter(Boolean).join(",");
+    if (lo !== null || hi !== null) q = q.or(`and(listing_type.eq.sale,${part("price")}),and(listing_type.eq.rent,${part("sale_price")})`);
+  } else { if (lo !== null) q = q.gte("price", lo); if (hi !== null) q = q.lte("price", hi); }
+  if (f.bedrooms === "studio") q = q.eq("bedrooms", 0);
+  else if (f.bedrooms) q = f.bedrooms === "4" ? q.gte("bedrooms", 4) : q.eq("bedrooms", Number(f.bedrooms));
   if (f.bathrooms) q = q.gte("bathrooms", Number(f.bathrooms));
   if (f.area_min) q = q.gte("area_sqft", Number(f.area_min));
   if (f.furnishing) q = q.eq("furnishing", f.furnishing);
   if (f.amenities && f.amenities.length) q = q.contains("amenities", f.amenities);   // must have ALL selected
   if (f.available_by) q = q.lte("available_from", f.available_by);
-  if (f.sort === "price_asc") q = q.order("price", { ascending: true });
-  else if (f.sort === "price_desc") q = q.order("price", { ascending: false });
-  else q = q.order("created_at", { ascending: false });          // newest / relevance
-  const { data, error } = await q.limit(60);
+  if (f.verified) q = q.eq("verification_status", "verified");
+  const { data, error } = await q.order("created_at", { ascending: false }).limit(300);
   if (error) throw error;
-  return data || [];
+  const rows = data || [];
+  if (f.sort === "price_asc") rows.sort((a, b) => effectivePrice(a, mode) - effectivePrice(b, mode));
+  else if (f.sort === "price_desc") rows.sort((a, b) => effectivePrice(b, mode) - effectivePrice(a, mode));
+  else if (f.sort === "popular") rows.sort((a, b) => (b.view_count || 0) - (a.view_count || 0));
+  else if (f.sort === "area_desc") rows.sort((a, b) => Number(b.area_sqft || 0) - Number(a.area_sqft || 0));
+  return rows;                                       // "newest" / relevance = already newest first
 }
 
 // ---------- one listing ----------
@@ -173,3 +189,6 @@ async function mountSlotPicker(box, propertyId) {
   await load();
   return { value: () => chosen, reload: load };
 }
+
+// Adds 1 to a listing's view count (used for "Most popular"). Errors are ignored on purpose.
+function recordView(id) { try { db.rpc("record_view", { p_property_id: id }).then(() => {}, () => {}); } catch {} }

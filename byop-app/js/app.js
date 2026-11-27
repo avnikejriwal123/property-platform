@@ -13,7 +13,7 @@ function renderAuthBox() {
 
 // ---------- routes ----------
 async function route() {
-  closeModal();
+  closeModal(); destroyTour();
   const app = $("#app"), hash = location.hash || "#/", path = hash.split("?")[0], parts = path.split("/").filter(Boolean);
   $$("#nav a").forEach((a) => a.classList.toggle("active", a.getAttribute("href").split("?")[0] === path));
   window.scrollTo(0, 0);

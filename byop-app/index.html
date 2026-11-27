@@ -9,6 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/pannellum.css">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -36,15 +37,22 @@
   <div id="modal-root"></div>
 
   <footer class="site-footer">
-    <span>Nestly V0 — residential buying &amp; renting.</span>
-    <button id="install-btn" class="btn btn-small btn-ghost" hidden>Install app</button>
-    <small id="install-hint"></small>
+    <div class="foot-grid">
+      <div><strong>🏠 Nestly</strong><p class="small">Find what fits. Walk through it. Visit it.<br>A discovery and connection platform: no payments or transactions happen here.</p></div>
+      <div><strong>Explore</strong><a href="#/search?type=sale">Buy</a><a href="#/search?type=rent">Rent</a><a href="#/search?category=luxury">Luxury</a><a href="#/search?category=studio">Studios</a></div>
+      <div><strong>Your account</strong><a href="#/favourites">Favourites</a><a href="#/compare">Compare</a><a href="#/visits">My visits</a></div>
+      <div><strong>Sellers</strong><a href="#/seller">List your property</a><a href="#/seller">Seller dashboard</a></div>
+    </div>
+    <div class="foot-bottom"><span class="small">Sample listings, addresses and 360° rooms are demonstration data.</span>
+      <button id="install-btn" class="btn btn-small btn-ghost" hidden>Install app</button> <small id="install-hint"></small></div>
   </footer>
 
   <script src="js/vendor/supabase.js"></script>
+  <script src="js/vendor/pannellum.js"></script>
   <script src="js/config.js"></script>
   <script src="js/utils.js"></script>
   <script src="js/data.js"></script>
+  <script src="js/explore.js"></script>
   <script src="js/buyer.js"></script>
   <script src="js/seller.js"></script>
   <script src="js/app.js"></script>

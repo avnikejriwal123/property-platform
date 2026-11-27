@@ -1,6 +1,6 @@
 // Buyer / renter screens: home, search, detail, favourites, compare, visits, login.
 
-const AMENITIES = ["parking", "lift", "security", "power backup", "gym", "swimming pool", "balcony", "garden", "clubhouse"];
+const AMENITIES = ["parking", "lift", "security", "cctv", "power backup", "gym", "swimming pool", "balcony", "garden", "clubhouse", "play area", "pet friendly"];
 let returnTo = "#/";   // where to go after login
 
 function goLogin(msg) {
@@ -16,30 +16,48 @@ function hashParams() {
   const q = (location.hash.split("?")[1]) || "";
   return Object.fromEntries(new URLSearchParams(q));
 }
+// ---------- small display helpers ----------
+function verifyBadge(p) {
+  const m = { verified: ["✓ Verified", "vb-ok"], pending: ["⏳ Verification pending", "vb-wait"], under_review: ["🔍 Under review", "vb-wait"], rejected: ["Not verified", "vb-no"], not_submitted: ["Not yet verified", "vb-no"] };
+  const [t, c] = m[p.verification_status] || m.not_submitted; return `<span class="vbadge ${c}">${t}</span>`;
+}
+function availText(p) {
+  if (!p.available_from || p.available_from <= todayIST()) return "Available now";
+  return "Available from " + fmtDate(p.available_from);
+}
+function shortDesc(p) { const t = (p.description || "").replace(/\s+/g, " ").trim(); return t.length > 130 ? t.slice(0, 127) + "…" : t; }
+function configText(p) { return p.bedrooms === 0 ? "Studio" : p.bedrooms != null ? `${p.bedrooms} BHK` : null; }
 function bedsBaths(p) {
   const bits = [];
-  if (p.bedrooms !== null && p.bedrooms !== undefined) bits.push(`${p.bedrooms} bed`);
-  if (p.bathrooms !== null && p.bathrooms !== undefined) bits.push(`${p.bathrooms} bath`);
+  if (p.bedrooms === 0) bits.push("Studio"); else if (p.bedrooms != null) bits.push(`${p.bedrooms} bed`);
+  if (p.bathrooms != null) bits.push(`${p.bathrooms} bath`);
   if (p.area_sqft) bits.push(`${Number(p.area_sqft).toLocaleString("en-IN")} sq ft`);
   return bits.join(" · ") || "Details not provided";
 }
+function priceLine(p, mode) {
+  if (mode === "sale" && p.listing_type === "rent" && p.sale_price != null) return `<div class="price">${esc(inr(p.sale_price))}</div>`;
+  const extra = p.sale_price != null && mode !== "sale" ? `<div class="small muted">or ${esc(inr(p.sale_price))} to buy</div>` : "";
+  return `<div class="price">${esc(priceText(p))}</div>${extra}`;
+}
 
 // ---------- property card ----------
-function cardHTML(p) {
+function cardHTML(p, mode = "") {
   const saved = savedIds.has(p.id), cmp = getCompare().includes(p.id);
+  const loc = [p.address || p.locality, p.address ? "" : p.city].filter(Boolean).join(", ");
   return `<article class="pcard" data-id="${p.id}">
-    <a href="#/property/${p.id}" class="img" style="background-image:url('${esc(p.cover_image_url || PLACEHOLDER)}')" aria-label="Open ${esc(p.title)}"></a>
+    <a href="#/property/${p.id}" class="img" style="background-image:url('${esc(p.cover_image_url || PLACEHOLDER)}')" aria-label="Open ${esc(p.title)}"><span class="offer">${esc(offerLabel(p))}</span></a>
     <button class="heart ${saved ? "on" : ""}" data-fav aria-label="${saved ? "Remove from favourites" : "Save to favourites"}">${saved ? "♥" : "♡"}</button>
     <div class="body">
-      <div class="price">${esc(priceText(p))}</div>
+      ${priceLine(p, mode)}
       <h3><a class="title" href="#/property/${p.id}">${esc(p.title)}</a></h3>
-      <div class="facts">${esc([p.locality, p.city].filter(Boolean).join(", "))}</div>
+      <div class="facts">📍 ${esc(loc)}</div>
       <div class="facts">${esc(bedsBaths(p))}</div>
-      <div style="margin-top:6px"><span class="tag">${esc(TYPE_LABEL[p.property_type] || p.property_type)}</span><span class="tag">${p.listing_type === "rent" ? "For rent" : "For sale"}</span></div>
+      <div class="tags"><span class="tag">${esc(TYPE_LABEL[p.property_type] || p.property_type)}</span>${p.furnishing ? `<span class="tag">${esc(FURN_LABEL[p.furnishing])}</span>` : ""}<span class="tag tag-av">${esc(availText(p))}</span>${verifyBadge(p)}</div>
+      <p class="small muted sd">${esc(shortDesc(p))}</p>
     </div>
     <div class="actions">
       <label class="small" style="margin:0;font-weight:500"><input type="checkbox" data-cmp ${cmp ? "checked" : ""}> Compare</label>
-      <a class="btn btn-small btn-ghost" href="#/property/${p.id}">View</a>
+      <a class="btn btn-small" href="#/property/${p.id}">Explore Property</a>
     </div></article>`;
 }
 function wireCards(root) {
@@ -65,32 +83,46 @@ function wireCards(root) {
 async function viewHome(app) {
   let type = "sale";
   app.innerHTML = `<section class="hero"><div class="hero-inner">
-      <h1>Find what fits. Understand it. Visit it.</h1>
-      <p>A marketplace for buying and renting homes — search, compare, enquire and book a visit.</p>
+      <h1>Find what fits.<br>Walk through it. Visit it.</h1>
+      <p>Browse homes to buy or rent, explore them in 360°, compare, and book a visit — all in one place.</p>
       <div class="seg" id="seg"><button data-t="sale" class="on">Buy</button><button data-t="rent">Rent</button></div>
       <form class="searchbar" id="home-search">
-        <input id="home-q" placeholder='Try "2BHK in Indiranagar" or "Apartments in Koramangala"' aria-label="Search">
+        <input id="home-q" placeholder='Try "2BHK in Indiranagar" or "furnished studio"' aria-label="Search">
         <button class="btn btn-gold" type="submit">Search</button>
       </form>
       <div class="examples">Try: <a href="#/search?type=sale&q=2BHK%20in%20Indiranagar">2BHK in Indiranagar</a>
-        <a href="#/search?type=rent&q=Apartments%20in%20Koramangala">Apartments for rent in Koramangala</a></div>
+        <a href="#/search?type=rent&q=Apartments%20in%20Koramangala">Apartments for rent in Koramangala</a>
+        <a href="#/search?type=rent&q=studio&furnishing=fully_furnished">Furnished studios</a></div>
     </div></section>
-    <div class="container"><h2>Latest properties</h2><div id="home-list" class="spinner">Loading…</div></div>`;
-  $$("#seg button").forEach((b) => b.onclick = () => {
-    type = b.dataset.t; $$("#seg button").forEach((x) => x.classList.toggle("on", x === b));
-  });
-  $("#home-search").onsubmit = (e) => {
-    e.preventDefault();
-    location.hash = "#/search?" + new URLSearchParams({ type, q: $("#home-q").value.trim() });
-  };
-  const list = $("#home-list");
+    <div class="container home">
+      <section><div class="sec-head"><h2>Featured properties</h2><a href="#/search?sort=popular">See all →</a></div><div id="h-featured" class="spinner">Loading…</div></section>
+      <section><h2>Explore by property type</h2><div class="tiles">
+        <a class="tile" href="#/search?category=flat"><span>🏢</span><strong>Flats</strong><small>1–4 BHK homes</small></a>
+        <a class="tile" href="#/search?category=studio&type=rent"><span>🛋️</span><strong>Studio apartments</strong><small>Compact &amp; smart</small></a>
+        <a class="tile" href="#/search?category=luxury"><span>✨</span><strong>Luxury apartments</strong><small>Premium amenities</small></a>
+        <a class="tile" href="#/search?type=rent&price_max=25000"><span>💰</span><strong>Budget-friendly</strong><small>Rent under ₹25,000</small></a></div></section>
+      <section><div class="sec-head"><h2>Top picks for you</h2></div>
+        <p class="small muted" style="margin-top:-8px">Picked from the newest verified homes. Smart AI matching arrives in a later release.</p><div id="h-picks" class="spinner">Loading…</div></section>
+      <section class="how"><h2>How virtual tours work</h2><div class="steps">
+        <div class="step"><span class="n">1</span><strong>Open a property</strong><p class="small muted">Every listing page has a 360° tour at the top.</p></div>
+        <div class="step"><span class="n">2</span><strong>Look around</strong><p class="small muted">Drag or swipe to rotate, scroll or pinch to zoom, go full screen.</p></div>
+        <div class="step"><span class="n">3</span><strong>Walk room to room</strong><p class="small muted">Tap the arrows or room buttons to move from living room to bedroom, kitchen and balcony.</p></div></div>
+        <p class="small muted">The sample tours on this demo are drawn rooms; sellers add real 360° photos for their own homes.</p></section>
+      <section><div class="sec-head"><h2>Verified properties</h2><a href="#/search?verified=1">See all →</a></div><div id="h-verified" class="spinner">Loading…</div></section>
+      <section class="cta"><div><h2>Own a home? List it for free.</h2><p>Reach buyers and tenants directly. Add photos, a floor plan and a 360° tour, and manage visit requests in one dashboard.</p></div>
+        <a class="btn btn-gold" href="#/seller">List Your Property</a></section>
+    </div>`;
+  $$("#seg button").forEach((b) => b.onclick = () => { type = b.dataset.t; $$("#seg button").forEach((x) => x.classList.toggle("on", x === b)); });
+  $("#home-search").onsubmit = (e) => { e.preventDefault(); location.hash = "#/search?" + new URLSearchParams({ type, q: $("#home-q").value.trim() }); };
   async function load() {
     try {
       const rows = await searchListings({ sort: "newest" });
-      list.className = "";
-      list.innerHTML = rows.length ? `<div class="cards">${rows.slice(0, 12).map(cardHTML).join("")}</div>` : '<div class="empty">No properties yet.</div>';
-      wireCards(list);
-    } catch (e) { list.className = ""; showMsg(list, "err", "Couldn't load properties: " + friendlyError(e), load); }
+      const fill = (id, list) => { const el = $(id); el.className = ""; el.innerHTML = list.length ? `<div class="cards">${list.map((p) => cardHTML(p)).join("")}</div>` : '<div class="empty">Nothing here yet.</div>'; wireCards(el); };
+      const verified = rows.filter((r) => r.verification_status === "verified");
+      fill("#h-featured", [...rows].sort((a, b) => (b.view_count || 0) - (a.view_count || 0)).slice(0, 6));
+      fill("#h-picks", verified.slice(0, 3));
+      fill("#h-verified", verified.slice(3, 9));
+    } catch (e) { ["#h-featured", "#h-picks", "#h-verified"].forEach((id) => { const el = $(id); el.className = ""; showMsg(el, "err", "Couldn't load properties: " + friendlyError(e), load); }); }
   }
   load();
 }
@@ -98,38 +130,44 @@ async function viewHome(app) {
 // ---------- search results ----------
 async function viewSearch(app) {
   const p = hashParams();
-  const f = { type: p.type || "", q: p.q || "", location: p.location || "", property_type: p.property_type || "", price_min: p.price_min || "",
+  const f = { type: p.type || "", q: p.q || "", location: p.location || "", property_type: p.property_type || "", category: p.category || "", price_min: p.price_min || "",
     price_max: p.price_max || "", bedrooms: p.bedrooms || "", bathrooms: p.bathrooms || "", area_min: p.area_min || "", furnishing: p.furnishing || "",
-    amenities: p.amenities ? p.amenities.split(",") : [], available_by: p.available_by || "", sort: p.sort || "newest" };
+    amenities: p.amenities ? p.amenities.split(",") : [], available_by: p.available_by || "", verified: p.verified || "", sort: p.sort || "newest" };
   const sel = (v, o) => (v === o ? "selected" : "");
+  const FILTER_AM = ["parking", "balcony", "lift", "swimming pool", "gym", "security", "pet friendly", "power backup", "garden", "clubhouse"];
+  const budgetLabel = f.type === "sale" ? "Purchase budget (₹)" : f.type === "rent" ? "Rent budget (₹ per month)" : "Budget (₹)";
   app.innerHTML = `<div class="container">
     <form id="top-search" class="searchbar" style="margin-bottom:14px">
       <select id="s-type" style="flex:0 0 130px" aria-label="Buy or rent"><option value="">Buy or rent</option><option value="sale" ${sel(f.type, "sale")}>Buy</option><option value="rent" ${sel(f.type, "rent")}>Rent</option></select>
-      <input id="s-q" value="${esc(f.q)}" placeholder='Search e.g. "2BHK in Indiranagar"'>
+      <input id="s-q" value="${esc(f.q)}" placeholder='Search e.g. "2BHK in Indiranagar" or "furnished studio"'>
       <button class="btn" type="submit">Search</button></form>
     <div class="layout">
       <aside class="filters card"><h3>Filters</h3><form id="filters">
+        <div class="field"><label>Category</label><select name="category"><option value="">Any</option><option value="flat" ${sel(f.category, "flat")}>Flats</option><option value="studio" ${sel(f.category, "studio")}>Studio apartments</option><option value="luxury" ${sel(f.category, "luxury")}>Luxury apartments</option></select></div>
+        <div class="field"><label>Configuration</label><select name="bedrooms"><option value="">Any</option><option value="studio" ${sel(f.bedrooms, "studio")}>Studio</option>
+          ${["1", "2", "3", "4"].map((n) => `<option value="${n}" ${sel(f.bedrooms, n)}>${n === "4" ? "4+ BHK" : n + " BHK"}</option>`).join("")}</select></div>
         <div class="field"><label>Location (city or locality)</label><input name="location" value="${esc(f.location)}" placeholder="e.g. Koramangala"></div>
         <div class="field"><label>Property type</label><select name="property_type"><option value="">Any</option>
           ${Object.entries(TYPE_LABEL).map(([k, v]) => `<option value="${k}" ${sel(f.property_type, k)}>${v}</option>`).join("")}</select></div>
-        <div class="grid2"><div class="field"><label>Min price (₹)</label><input name="price_min" type="number" min="0" value="${esc(f.price_min)}"></div>
-          <div class="field"><label>Max price (₹)</label><input name="price_max" type="number" min="0" value="${esc(f.price_max)}"></div></div>
-        <div class="grid2"><div class="field"><label>Bedrooms</label><select name="bedrooms"><option value="">Any</option>
-          ${["1", "2", "3", "4"].map((n) => `<option value="${n}" ${sel(f.bedrooms, n)}>${n === "4" ? "4+" : n}</option>`).join("")}</select></div>
-          <div class="field"><label>Bathrooms (min)</label><select name="bathrooms"><option value="">Any</option>
-          ${["1", "2", "3"].map((n) => `<option value="${n}" ${sel(f.bathrooms, n)}>${n}+</option>`).join("")}</select></div></div>
-        <div class="field"><label>Min area (sq ft)</label><input name="area_min" type="number" min="0" value="${esc(f.area_min)}"></div>
+        <label>${budgetLabel}</label><div class="grid2"><div class="field"><input name="price_min" type="number" min="0" placeholder="Min" value="${esc(f.price_min)}" aria-label="Minimum"></div>
+          <div class="field"><input name="price_max" type="number" min="0" placeholder="Max" value="${esc(f.price_max)}" aria-label="Maximum"></div></div>
+        <div class="grid2"><div class="field"><label>Bathrooms (min)</label><select name="bathrooms"><option value="">Any</option>
+          ${["1", "2", "3"].map((n) => `<option value="${n}" ${sel(f.bathrooms, n)}>${n}+</option>`).join("")}</select></div>
+          <div class="field"><label>Min area (sq ft)</label><input name="area_min" type="number" min="0" value="${esc(f.area_min)}"></div></div>
         <div class="field"><label>Furnishing</label><select name="furnishing"><option value="">Any</option>
           ${Object.entries(FURN_LABEL).map(([k, v]) => `<option value="${k}" ${sel(f.furnishing, k)}>${v}</option>`).join("")}</select></div>
         <div class="field"><label>Amenities (must have all)</label><div class="checks">
-          ${AMENITIES.map((a) => `<label><input type="checkbox" name="amenities" value="${a}" ${f.amenities.includes(a) ? "checked" : ""}> ${a}</label>`).join("")}</div></div>
+          ${FILTER_AM.map((a) => `<label><input type="checkbox" name="amenities" value="${a}" ${f.amenities.includes(a) ? "checked" : ""}> ${a}</label>`).join("")}</div></div>
         <div class="field"><label>Available by (rentals)</label><input name="available_by" type="date" value="${esc(f.available_by)}"></div>
+        <div class="field"><label class="inline"><input type="checkbox" name="verified" value="1" ${f.verified ? "checked" : ""}> Verified listings only</label></div>
         <button class="btn" type="submit" style="width:100%">Apply filters</button>
         <button class="btn btn-ghost" type="button" id="clear" style="width:100%;margin-top:8px">Clear</button>
       </form></aside>
       <section><div class="results-head"><strong id="count">Searching…</strong>
-        <label style="margin:0">Sort: <select id="sort" style="width:auto"><option value="newest" ${sel(f.sort, "newest")}>Relevance / Newest</option>
-          <option value="price_asc" ${sel(f.sort, "price_asc")}>Price: low to high</option><option value="price_desc" ${sel(f.sort, "price_desc")}>Price: high to low</option></select></label></div>
+        <label style="margin:0">Sort: <select id="sort" style="width:auto">
+          <option value="newest" ${sel(f.sort, "newest")}>Newest listings</option><option value="price_asc" ${sel(f.sort, "price_asc")}>Price: low to high</option>
+          <option value="price_desc" ${sel(f.sort, "price_desc")}>Price: high to low</option><option value="popular" ${sel(f.sort, "popular")}>Most popular</option>
+          <option value="area_desc" ${sel(f.sort, "area_desc")}>Area: largest to smallest</option></select></label></div>
         <div id="results" class="spinner">Loading…</div></section></div></div>`;
 
   const go = (obj) => {
@@ -139,8 +177,8 @@ async function viewSearch(app) {
   $("#top-search").onsubmit = (e) => { e.preventDefault(); go({ ...f, type: $("#s-type").value, q: $("#s-q").value.trim() }); };
   $("#filters").onsubmit = (e) => {
     e.preventDefault();
-    const d = new FormData(e.target), o = { ...f, amenities: d.getAll("amenities") };
-    ["location", "property_type", "price_min", "price_max", "bedrooms", "bathrooms", "area_min", "furnishing", "available_by"].forEach((k) => (o[k] = d.get(k)));
+    const d = new FormData(e.target), o = { ...f, amenities: d.getAll("amenities"), verified: d.get("verified") || "" };
+    ["category", "location", "property_type", "price_min", "price_max", "bedrooms", "bathrooms", "area_min", "furnishing", "available_by"].forEach((k) => (o[k] = d.get(k)));
     go(o);
   };
   $("#clear").onclick = () => go({ type: f.type, q: f.q });
@@ -153,7 +191,7 @@ async function viewSearch(app) {
       const rows = await searchListings(f);
       box.className = "";
       $("#count").textContent = `${rows.length} ${rows.length === 1 ? "property" : "properties"} found`;
-      box.innerHTML = rows.length ? `<div class="cards">${rows.map(cardHTML).join("")}</div>` : '<div class="empty">No properties match. Try removing a filter.</div>';
+      box.innerHTML = rows.length ? `<div class="cards">${rows.map((r) => cardHTML(r, f.type)).join("")}</div>` : '<div class="empty">No properties match. Try removing a filter.</div>';
       wireCards(box);
     } catch (e) { box.className = ""; $("#count").textContent = ""; showMsg(box, "err", "Couldn't search: " + friendlyError(e), load); }
   }
@@ -174,44 +212,54 @@ async function viewProperty(app, id, preview = false) {
   if (!photos.length && p.cover_image_url) photos.push(p.cover_image_url);
   const rent = p.listing_type === "rent";
   const fact = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
-  const floor = p.floor_number !== null && p.floor_number !== undefined ? esc(p.floor_number) + (p.total_floors !== null && p.total_floors !== undefined ? ` of ${esc(p.total_floors)}` : "") : null;
+  const num = (v, s = "") => (v === null || v === undefined ? val(null) : esc(Number(v).toLocaleString("en-IN")) + s);
+  const parking = p.parking_spots == null ? val(null) : p.parking_spots === 0 ? "No parking" : `${esc(p.parking_spots)} spot${p.parking_spots > 1 ? "s" : ""}`;
   const video = youtubeLink(p.video_url);
+  const loc = [p.address, p.address ? "" : [p.locality, p.city].filter(Boolean).join(", ")].filter(Boolean).join("");
 
   app.innerHTML = `<div class="container">
     ${isMine ? `<div class="preview-banner"><span><strong>Preview.</strong> Status: <span class="status st-${p.status}">${p.status === "draft" ? "draft (not public)" : p.status}</span> — buyers ${p.status === "published" ? "can see" : "cannot see"} this listing.</span>
       <span><a class="btn btn-small btn-ghost" href="#/seller/edit/${p.id}">Edit</a>
       <button class="btn btn-small" id="pub-toggle">${p.status === "published" ? "Unpublish" : "Publish"}</button>
       <a class="btn btn-small btn-ghost" href="#/seller">Dashboard</a></span></div><div id="pub-msg"></div>` : ""}
+    <div class="detail-head"><h1>${esc(p.title)}</h1>
+      <div class="tags"><span class="tag">${esc(offerLabel(p))}</span>${verifyBadge(p)}<span class="tag tag-av">${esc(availText(p))}</span></div>
+      <p class="muted">📍 ${esc(loc)}</p></div>
     <div class="gallery"><img class="main" id="main-img" src="${esc(photos[0] || PLACEHOLDER)}" alt="Main photo of ${esc(p.title)}">
       <div class="thumbs">${photos.map((u, i) => `<img src="${esc(u)}" data-i="${i}" class="${i === 0 ? "sel" : ""}" alt="Photo ${i + 1}">`).join("")}</div></div>
     <div class="detail-cols"><div>
-      <div class="price-big">${esc(priceText(p))}</div>
-      <h1 style="font-size:1.5rem">${esc(p.title)}</h1>
-      <p class="muted">${esc([p.locality, p.city].filter(Boolean).join(", "))}</p>
-      <div class="card"><h3>Key details</h3><dl class="facts-grid">
-        ${fact("Listing", rent ? "For rent" : "For sale")}${fact("Property type", val(TYPE_LABEL[p.property_type]))}
+      <section class="card sec"><h2>🧭 360° virtual tour</h2><div id="tour-box" class="spinner">Loading tour…</div></section>
+      <section class="card sec"><h2>Property overview</h2>
+        <div class="price-big">${esc(priceText(p))}</div>${p.sale_price != null ? `<div class="muted">Also available to buy: <strong>${esc(inr(p.sale_price))}</strong></div>` : ""}
+        <dl class="facts-grid" style="margin-top:14px">
+        ${fact("Listing", esc(offerLabel(p)))}${fact("Category", val(p.category ? p.category.charAt(0).toUpperCase() + p.category.slice(1) : null))}
+        ${fact("Property type", val(TYPE_LABEL[p.property_type]))}${fact("Configuration", val(configText(p)))}
+        ${fact("Built-up area", num(p.area_sqft, " sq ft"))}${fact("Carpet area", num(p.carpet_area_sqft, " sq ft"))}
         ${fact("Bedrooms", val(p.bedrooms))}${fact("Bathrooms", val(p.bathrooms))}
-        ${fact("Area", val(p.area_sqft ? Number(p.area_sqft).toLocaleString("en-IN") : null, " sq ft"))}
-        ${fact("Locality", val(p.locality))}${fact("City", val(p.city))}${fact("Address", val(p.address))}
-        ${fact("Floor", val(floor))}${fact("Furnishing", val(FURN_LABEL[p.furnishing]))}
-        ${fact("Parking spots", val(p.parking_spots))}${fact("Property age", val(p.property_age_years, " years"))}
-        ${fact("Available from", val(fmtDate(p.available_from)))}
+        ${fact("Balcony", (p.amenities || []).includes("balcony") ? "Yes" : "No")}
+        ${fact("Floor number", val(p.floor_number))}${fact("Total floors", val(p.total_floors))}
+        ${fact("Property age", val(p.property_age_years, " years"))}${fact("Furnishing", val(FURN_LABEL[p.furnishing]))}
+        ${fact("Parking", parking)}${fact("Availability", esc(availText(p)))}
         ${fact("Security deposit", p.security_deposit != null ? esc(inr(p.security_deposit)) : val(null))}
         ${fact("Maintenance", p.maintenance_monthly != null ? esc(inr(p.maintenance_monthly)) + "/month" : val(null))}
-        ${fact("Listed by", val(p.owner_name))}</dl></div>
-      <div class="card" style="margin-top:12px"><h3>Amenities</h3>${p.amenities && p.amenities.length ? p.amenities.map((a) => `<span class="tag">${esc(a)}</span>`).join(" ") : '<span class="np muted">Not provided</span>'}</div>
-      <div class="card" style="margin-top:12px"><h3>Description</h3><p style="white-space:pre-wrap;margin:0">${p.description ? esc(p.description) : '<span class="np muted">Not provided</span>'}</p></div>
-      <div class="card" style="margin-top:12px"><h3>Floor plan</h3>${p.floor_plan_url ? `<img class="floorplan" src="${esc(p.floor_plan_url)}" alt="Floor plan (static image)" draggable="false">` : '<span class="np muted">Not provided</span>'}</div>
-      ${video ? `<div class="card" style="margin-top:12px"><h3>Video</h3><a href="${esc(video)}" target="_blank" rel="noopener noreferrer">Watch the property video ↗</a></div>` : ""}
+        ${fact("Verification", verifyBadge(p))}${fact("Listed by", val(p.owner_name))}</dl></section>
+      <section class="card sec"><h2>Features &amp; selling points</h2>${featuresHTML(p)}</section>
+      <section class="card sec"><h2>Location</h2>${locationHTML(p)}</section>
+      <section class="card sec"><h2>Description</h2><p style="white-space:pre-wrap;margin:0">${p.description ? esc(p.description) : '<span class="np muted">Not provided</span>'}</p></section>
+      <section class="card sec"><h2>Floor plan &amp; layout</h2><div id="plan-box"></div></section>
+      ${video ? `<section class="card sec"><h2>Video</h2><a href="${esc(video)}" target="_blank" rel="noopener noreferrer">Watch the property video ↗</a></section>` : ""}
     </div>
     ${isMine ? "" : `<div class="action-col card">
       <button class="btn ${savedIds.has(p.id) ? "" : "btn-ghost"}" id="fav">${savedIds.has(p.id) ? "♥ Saved" : "♡ Favourite"}</button>
       <button class="btn btn-ghost" id="cmp">${getCompare().includes(p.id) ? "✓ In compare list" : "+ Compare"}</button>
       <button class="btn" id="enq">✉ Enquire</button>
-      <button class="btn btn-gold" id="visit">📅 Schedule visit</button>
+      <button class="btn btn-gold" id="visit">📅 Schedule a Visit</button>
       <small class="muted">Seller contact details are shared only after you enquire or book.</small></div>`}
     </div></div>`;
 
+  mountFloorPlan($("#plan-box"), p);
+  mountTour($("#tour-box"), p.id);
+  if (!isMine) recordView(p.id);
   $$(".thumbs img", app).forEach((t) => t.onclick = () => {
     $("#main-img").src = t.src; $$(".thumbs img", app).forEach((x) => x.classList.toggle("sel", x === t));
   });
@@ -314,11 +362,12 @@ async function viewCompare(app) {
       box.innerHTML = `<div class="table-wrap"><table>
         <tr><th class="rowhead"></th>${rows.map((r) => `<th><a href="#/property/${r.id}">${esc(r.title)}</a><br><button class="btn btn-small btn-ghost" data-rm="${r.id}" style="margin-top:6px">Remove</button></th>`).join("")}</tr>
         ${line("Price", (r) => `<strong>${esc(priceText(r))}</strong>`)}${line("Type", (r) => val(TYPE_LABEL[r.property_type]))}
-        ${line("Bedrooms", (r) => val(r.bedrooms))}${line("Bathrooms", (r) => val(r.bathrooms))}
+        ${line("Configuration", (r) => val(configText(r)))}${line("Verification", (r) => verifyBadge(r))}${line("Bedrooms", (r) => val(r.bedrooms))}${line("Bathrooms", (r) => val(r.bathrooms))}
         ${line("Area", (r) => val(r.area_sqft ? Number(r.area_sqft).toLocaleString("en-IN") : null, " sq ft"))}
         ${line("Locality", (r) => val([r.locality, r.city].filter(Boolean).join(", ")))}${line("Furnishing", (r) => val(FURN_LABEL[r.furnishing]))}
         ${line("Available from", (r) => val(fmtDate(r.available_from)))}${line("Parking spots", (r) => val(r.parking_spots))}
         ${line("Amenities", (r) => (r.amenities && r.amenities.length ? esc(r.amenities.join(", ")) : val(null)))}
+        ${line("Features", (r) => ((r.highlights || []).length ? esc(r.highlights.map((k) => (FEATURE_INFO[k] || [0, k])[1]).join(", ")) : val(null)))}
         ${line("Security deposit", (r) => (r.security_deposit != null ? esc(inr(r.security_deposit)) : val(null)))}
         ${line("Maintenance", (r) => (r.maintenance_monthly != null ? esc(inr(r.maintenance_monthly)) + "/month" : val(null)))}
       </table></div><p><button class="btn btn-ghost" id="cmp-clear">Clear all</button></p>`;
