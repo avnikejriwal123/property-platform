@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useApp, defaultName } from "./AppProvider";
@@ -8,6 +9,8 @@ export default function Header() {
   const { user, compare, toast } = useApp();
   const pathname = usePathname(), params = useSearchParams(), router = useRouter();
   const type = params.get("type");
+  const [mounted, setMounted] = useState(false);   // the saved compare count only shows after the page has hydrated
+  useEffect(() => setMounted(true), []);
   const link = (href, label, extra) => {
     const [p, q] = href.split("?");
     const active = p === pathname && (!q || (pathname === "/search" && q === `type=${type}`));
@@ -24,7 +27,7 @@ export default function Header() {
         {link("/search?type=sale", "Buy")}
         {link("/search?type=rent", "Rent")}
         {link("/favourites", "♥ Favourites")}
-        {link("/compare", "Compare ", compare.length > 0 && <span className="pill">{compare.length}</span>)}
+        {link("/compare", "Compare ", mounted && compare.length > 0 && <span className="pill">{compare.length}</span>)}
         {link("/visits", "My visits")}
         <Link href="/seller" className={"seller-link" + (pathname.startsWith("/seller") ? " active" : "")}>Seller side</Link>
       </nav>
