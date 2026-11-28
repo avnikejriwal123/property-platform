@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useApp } from "./AppProvider";
+import { VISIT_TYPE } from "./VisitInfo";
 import { VerifyBadge } from "./PropertyCard";
 import { Tour, FloorPlan, Features, LocationBlock } from "./explore";
 import { Msg, Modal, Spinner, Val } from "./ui";
@@ -137,12 +138,14 @@ function EnquiryModal({ p, onClose }) {
 }
 
 function VisitModal({ p, onClose }) {
+  const { features } = useApp();
+  const [vtype, setVtype] = useState("in_person"), [guests, setGuests] = useState(1), [vnote, setVnote] = useState("");
   const [iso, setIso] = useState(null), [msg, setMsg] = useState(null), [done, setDone] = useState(false), [busy, setBusy] = useState(false), [reloadKey, setReloadKey] = useState(0);
   async function book() {
     if (!iso) { setMsg({ kind: "err", text: "Please pick a time slot." }); return; }
     setBusy(true);
     try {
-      await api("POST", "/bookings", { property_id: p.id, requested_time: iso });
+      await api("POST", "/bookings", { property_id: p.id, requested_time: iso, ...(features.visits ? { visit_type: vtype, guests: Number(guests), visitor_note: vnote.trim() } : {}) });
       setDone(true); setMsg({ kind: "ok", text: `Booked ✓ Visit requested for ${fmtDateTime(iso)}. Status: requested. Track it under "My visits".` });
     } catch (e) {
       if (e.code === "23505") { setMsg({ kind: "err", text: "That time was just booked. Please pick another." }); setIso(null); setReloadKey((k) => k + 1); }
@@ -154,6 +157,12 @@ function VisitModal({ p, onClose }) {
     <Modal title="Schedule a visit" onClose={onClose}>
       <p className="muted small">{p.title}</p>
       {!done && <SlotPicker propertyId={p.id} value={iso} onChange={setIso} reloadKey={reloadKey} />}
+      {!done && features.visits && <>
+        <div className="grid3">
+          <div className="field"><label>Visit type</label><select value={vtype} onChange={(e) => setVtype(e.target.value)}>{Object.entries(VISIT_TYPE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+          <div className="field"><label>Guests</label><input type="number" min="1" max="10" value={guests} onChange={(e) => setGuests(e.target.value)} /></div>
+        </div>
+        <div className="field"><label>Note for the seller (optional)</label><input maxLength={500} value={vnote} onChange={(e) => setVnote(e.target.value)} placeholder="e.g. I'll come with my family" /></div></>}
       {msg && <Msg kind={msg.kind} text={msg.text} onRetry={msg.retry ? book : undefined} />}
       {!done && <button className="btn" style={{ marginTop: 8 }} disabled={busy} onClick={book}>Request visit</button>}
     </Modal>

@@ -7,6 +7,7 @@ import RequireLogin from "@/components/RequireLogin";
 import { useApp } from "@/components/AppProvider";
 import { Msg, Modal, Spinner } from "@/components/ui";
 import SlotPicker from "@/components/SlotPicker";
+import { VisitDetails, VisitHistory } from "@/components/VisitInfo";
 import { api } from "@/lib/api";
 import { priceText, fmtDateTime, friendlyError, PLACEHOLDER } from "@/lib/format";
 
@@ -142,10 +143,10 @@ function Visits() {
       {!rows.length ? <div className="empty">No visit requests yet.</div> : rows.map((b) => (
         <div className="row" key={b.id}><div className="info">
           <strong>{b.properties ? b.properties.title : "Listing"}</strong><br />
-          <span>{fmtDateTime(b.requested_time)} (IST)</span><br />
+          <span>{fmtDateTime(b.requested_time)} (IST)</span><VisitDetails b={b} /><br />
           <span className="small">Visitor: <Contact v={b.visitors} /></span>
           {b.seller_note && <><br /><span className="small muted">Your note: {b.seller_note}</span></>}
-          {b.status === "rescheduled" && <><br /><span className="small">Waiting for the visitor to accept the new time.</span></>}</div>
+          {b.status === "rescheduled" && <><br /><span className="small">Waiting for the visitor to accept the new time.</span></>}<VisitHistory id={b.id} /></div>
           <div className="btns"><span className={`status st-${b.status}`}>{b.status}</span>
             {b.status === "requested" && <><Btn b={b} a="confirmed" label="Accept" /><Btn b={b} a="rescheduled" label="Reschedule" cls="btn-ghost" /><Btn b={b} a="declined" label="Decline" cls="btn-danger" /></>}
             {b.status === "confirmed" && <><Btn b={b} a="completed" label="Mark completed" /><Btn b={b} a="rescheduled" label="Reschedule" cls="btn-ghost" /><Btn b={b} a="cancelled" label="Cancel" cls="btn-danger" /></>}

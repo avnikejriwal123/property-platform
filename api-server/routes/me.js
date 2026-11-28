@@ -1,6 +1,6 @@
 // Logged-in user APIs: profile, favourites, enquiries, visit bookings.
 import { Router } from "express";
-import { check, handle, requireUser, ApiError } from "../lib/supabase.js";
+import { check, handle, requireUser, ApiError, getFeatures } from "../lib/supabase.js";
 
 const r = Router();
 
@@ -85,7 +85,15 @@ r.post("/bookings", handle(async (req, res) => {
   if (isNaN(t)) throw new ApiError(400, "Please pick a time slot.");
   if (t.getTime() <= Date.now()) throw new ApiError(400, "That time has already passed. Please pick another.");
   const v = await ensureVisitor(req);
-  res.json(check(await req.sb.from("tour_bookings").insert({ property_id: req.body.property_id, visitor_id: v.id, requested_time: req.body.requested_time }).select().single()));
+  const row = { property_id: req.body.property_id, visitor_id: v.id, requested_time: req.body.requested_time };
+  if ((await getFeatures()).visits) {              // visit details exist once the visits migration is pushed
+    const type = req.body.visit_type || "in_person", guests = Number(req.body.guests || 1), note = String(req.body.visitor_note || "").trim();
+    if (!["in_person", "video"].includes(type)) throw new ApiError(400, "Visit type must be in person or video.");
+    if (!Number.isInteger(guests) || guests < 1 || guests > 10) throw new ApiError(400, "Guests must be between 1 and 10.");
+    if (note.length > 500) throw new ApiError(400, "The note can be at most 500 characters.");
+    Object.assign(row, { visit_type: type, guests, visitor_note: note || null });
+  }
+  res.json(check(await req.sb.from("tour_bookings").insert(row).select().single()));
 }));
 
 // My visits (as a buyer)
@@ -94,6 +102,13 @@ r.get("/bookings/mine", handle(async (req, res) => {
   const v = await myVisitor(req);
   if (!v) return res.json([]);
   res.json(check(await req.sb.from("tour_bookings").select("*, properties(id, title, city, locality)").eq("visitor_id", v.id).order("requested_time", { ascending: false })) || []);
+}));
+
+// History of one visit (requested, confirmed, rescheduled ...). The database only shows it to the visitor and the seller.
+r.get("/bookings/:id/events", handle(async (req, res) => {
+  requireUser(req);
+  if (!(await getFeatures()).visits) return res.json([]);
+  res.json(check(await req.sb.from("visit_events").select("id, event, actor, visit_time, note, created_at").eq("booking_id", req.params.id).order("created_at")) || []);
 }));
 
 // Change a visit (buyer: accept/cancel; seller: accept/decline/reschedule/complete).

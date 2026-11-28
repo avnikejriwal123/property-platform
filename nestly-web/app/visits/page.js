@@ -5,6 +5,7 @@ import Link from "next/link";
 import RequireLogin from "@/components/RequireLogin";
 import { useApp } from "@/components/AppProvider";
 import { Msg, Spinner } from "@/components/ui";
+import { VisitDetails, VisitHistory } from "@/components/VisitInfo";
 import { api } from "@/lib/api";
 import { fmtDateTime, friendlyError } from "@/lib/format";
 
@@ -31,9 +32,9 @@ function Visits() {
         : <>{rows.map((b) => (
           <div className="row" key={b.id}><div className="info">
             <strong>{b.properties ? <Link href={`/property/${b.properties.id}`}>{b.properties.title}</Link> : "Listing no longer public"}</strong><br />
-            <span>{fmtDateTime(b.requested_time)} (IST)</span>
+            <span>{fmtDateTime(b.requested_time)} (IST)</span><VisitDetails b={b} />
             {b.status === "rescheduled" && <><br /><span className="small">The seller suggested this new time. Accept it or cancel.</span></>}
-            {b.seller_note && <><br /><span className="small muted">Seller note: {b.seller_note}</span></>}</div>
+            {b.seller_note && <><br /><span className="small muted">Seller note: {b.seller_note}</span></>}<VisitHistory id={b.id} /></div>
             <div className="btns"><span className={`status st-${b.status}`}>{b.status}</span>
               {b.status === "rescheduled" && <button className="btn btn-small" disabled={busy === b.id} onClick={() => act(b.id, "confirmed")}>Accept new time</button>}
               {["requested", "confirmed", "rescheduled"].includes(b.status) && <button className="btn btn-small btn-danger" disabled={busy === b.id} onClick={() => act(b.id, "cancelled")}>Cancel visit</button>}

@@ -17,7 +17,7 @@
   (`routes/listings.js` public, `routes/me.js` logged-in user, `routes/seller.js` seller + uploads).
 - The browser uses supabase-js ONLY for login/logout/session. Every data read/write is a `fetch` to `/api/...` via `api()` in `byop-app/js/data.js`.
 - The server calls Supabase with the publishable key + the caller's login token (`Authorization: Bearer ...`), so RLS still applies. No secret key, ever.
-- `/api/meta` reports which DB features exist (`stage1`, `panoramas`); the front end hides controls whose columns/tables aren't in the live DB yet. Any new column/table feature must be detected the same way until its migration is pushed.
+- `/api/meta` reports which DB features exist (`stage1`, `panoramas`, `visits`); the front end hides controls whose columns/tables aren't in the live DB yet. Any new column/table feature must be detected the same way until its migration is pushed.
 - When adding a DB feature: migration first, then the API route, then the front end — keep all three in sync.
 - Supabase stays the database, auth and file storage.
 - Secrets (e.g. ANTHROPIC_API_KEY) live ONLY in environment variables on the server, never in code, git or the browser. `.env` stays git-ignored.

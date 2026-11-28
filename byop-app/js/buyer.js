@@ -305,6 +305,9 @@ function openEnquiry(p) {
 // ---------- visit booking ----------
 async function openVisit(p) {
   const body = openModal("Schedule a visit", `<p class="muted small">${esc(p.title)}</p><div id="picker">Loading times…</div>
+    ${FEATURES.visits ? `<div class="grid3"><div class="field"><label>Visit type</label><select id="v-type"><option value="in_person">In person</option><option value="video">Video call</option></select></div>
+      <div class="field"><label>Guests</label><input id="v-guests" type="number" min="1" max="10" value="1"></div></div>
+      <div class="field"><label>Note for the seller (optional)</label><input id="v-note" maxlength="500" placeholder="e.g. I'll come with my family"></div>` : ""}
     <div id="visit-msg"></div><button class="btn" id="book" style="margin-top:8px">Request visit</button>`);
   const picker = await mountSlotPicker($("#picker", body), p.id);
   const msg = $("#visit-msg", body), btn = $("#book", body);
@@ -313,7 +316,7 @@ async function openVisit(p) {
     if (!iso) { showMsg(msg, "err", "Please pick a time slot."); return; }
     btn.disabled = true;
     try {
-      await api("POST", "/bookings", { property_id: p.id, requested_time: iso });
+      await api("POST", "/bookings", { property_id: p.id, requested_time: iso, ...(FEATURES.visits ? { visit_type: $("#v-type", body).value, guests: Number($("#v-guests", body).value), visitor_note: $("#v-note", body).value.trim() } : {}) });
       $("#picker", body).hidden = true; btn.hidden = true;
       showMsg(msg, "ok", `Booked ✓ Visit requested for ${fmtDateTime(iso)}. Status: requested. Track it under "My visits".`);   // only AFTER the database says OK
     } catch (e) {
@@ -389,7 +392,7 @@ async function viewVisits(app) {
       if (!data.length) { box.innerHTML = '<div class="empty">No visits yet. Open a property and tap "Schedule visit".</div>'; return; }
       box.innerHTML = data.map((b) => `<div class="row" data-id="${b.id}"><div class="info">
         <strong>${b.properties ? `<a href="#/property/${b.properties.id}">${esc(b.properties.title)}</a>` : "Listing no longer public"}</strong><br>
-        <span>${esc(fmtDateTime(b.requested_time))} (IST)</span>
+        <span>${esc(fmtDateTime(b.requested_time))} (IST)</span>${visitDetailsHtml(b)}
         ${b.status === "rescheduled" ? '<br><span class="small">The seller suggested this new time. Accept it or cancel.</span>' : ""}
         ${b.seller_note ? `<br><span class="small muted">Seller note: ${esc(b.seller_note)}</span>` : ""}</div>
         <div class="btns"><span class="status st-${b.status}">${b.status}</span>

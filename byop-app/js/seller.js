@@ -121,7 +121,7 @@ async function sellerVisits(body) {
       const s = b.status, btn = (a, label, cls = "") => `<button class="btn btn-small ${cls}" data-act="${a}">${label}</button>`;
       return `<div class="row" data-id="${b.id}" data-prop="${b.properties ? b.properties.id : ""}"><div class="info">
         <strong>${esc(b.properties ? b.properties.title : "Listing")}</strong><br>
-        <span>${esc(fmtDateTime(b.requested_time))} (IST)</span><br>
+        <span>${esc(fmtDateTime(b.requested_time))} (IST)</span>${visitDetailsHtml(b)}<br>
         <span class="small">Visitor: <strong>${esc(b.visitors ? b.visitors.name : "Unknown")}</strong>${b.visitors && b.visitors.phone ? ` · 📞 ${esc(b.visitors.phone)}` : ""}${b.visitors && b.visitors.email ? ` · ✉ ${esc(b.visitors.email)}` : ""}</span>
         ${b.seller_note ? `<br><span class="small muted">Your note: ${esc(b.seller_note)}</span>` : ""}
         ${s === "rescheduled" ? '<br><span class="small">Waiting for the visitor to accept the new time.</span>' : ""}</div>

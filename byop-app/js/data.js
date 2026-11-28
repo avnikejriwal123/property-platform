@@ -5,7 +5,7 @@ const API_BASE = APP_CONFIG.API_BASE || "/api";
 
 let currentUser = null;      // the logged-in auth user (or null)
 let savedIds = new Set();    // property ids this user has favourited
-let FEATURES = { stage1: false, panoramas: false };   // which database features exist (from /api/meta)
+let FEATURES = { stage1: false, panoramas: false, visits: false };   // which database features exist (from /api/meta)
 
 async function refreshUser() {
   const { data } = await db.auth.getSession();
@@ -114,3 +114,25 @@ async function mountSlotPicker(box, propertyId) {
 
 // Adds 1 to a listing's view count (used for "Most popular"). Errors are ignored on purpose.
 function recordView(id) { api("POST", `/properties/${id}/view`).catch(() => {}); }
+
+
+// ---------- visit details + history (shown on both the buyer and seller visit lists) ----------
+const VISIT_TYPE = { in_person: "In person", video: "Video call" };
+function visitDetailsHtml(b) {
+  if (!b.visit_type) return "";                                   // database without the visits migration
+  return `<br><span class="small">${VISIT_TYPE[b.visit_type]} · ${b.guests} ${b.guests === 1 ? "guest" : "guests"}</span>` +
+    (b.visitor_note ? `<br><span class="small muted">Note: ${esc(b.visitor_note)}</span>` : "") +
+    `<br><button type="button" class="btn btn-small btn-ghost" data-history="${b.id}">History</button><div class="small" data-history-box="${b.id}" hidden></div>`;
+}
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-history]");
+  if (!btn) return;
+  const box = document.querySelector(`[data-history-box="${btn.dataset.history}"]`);
+  if (!box.hidden) { box.hidden = true; return; }
+  box.hidden = false; box.textContent = "Loading…";
+  try {
+    const rows = await api("GET", `/bookings/${btn.dataset.history}/events`);
+    box.innerHTML = "<ul style='margin:6px 0 0;padding-left:18px'>" + rows.map((r) =>
+      `<li>${esc(fmtDateTime(r.created_at))} · ${esc(r.event)} by ${esc(r.actor)} · visit at ${esc(fmtDateTime(r.visit_time))}${r.note ? ` · “${esc(r.note)}”` : ""}</li>`).join("") + "</ul>";
+  } catch { box.textContent = "Couldn't load history."; }
+});
