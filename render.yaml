@@ -1,0 +1,13 @@
+# Render "Blueprint": hosts the Node API (it also serves the plain HTML version of the site).
+services:
+  - type: web
+    name: nestly-api
+    runtime: node
+    rootDir: api-server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      # Later, for the AI features: add ANTHROPIC_API_KEY in the Render dashboard (never in this file).
