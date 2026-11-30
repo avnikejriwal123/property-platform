@@ -20,7 +20,7 @@ export async function api(method, path, body) {
   try { out = await res.json(); } catch {}
   if (!res.ok) {
     const e = new Error((out && out.error) || (res.status >= 500 ? "The API server isn't answering. Is it running (cd api-server && npm start)?" : `Request failed (${res.status})`));
-    e.code = out && out.code; e.status = res.status; throw e;
+    e.code = out && out.code; e.status = res.status; e.body = out; throw e;
   }
   return out;
 }

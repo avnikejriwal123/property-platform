@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useApp } from "./AppProvider";
 import { VISIT_TYPE } from "./VisitInfo";
 import { VerifyBadge } from "./PropertyCard";
+import Visualizer from "./Visualizer";
 import VirtualTour, { PixabayCredit, isPixabay } from "./VirtualTour";
 import { Tour, FloorPlan, Features, LocationBlock } from "./explore";
 import { Msg, Modal, Spinner, Val } from "./ui";
@@ -29,7 +30,7 @@ export default function PropertyView({ id }) {
     } catch (e) { setErr(friendlyError(e)); }
   }, [id]);
   useEffect(() => { if (ready) load(); }, [ready, user, load]);
-  useEffect(() => { const h = (window.location.hash || "").replace("#", ""); if (["overview", "features", "location", "plan", "tour", "video"].includes(h)) setTab(h); }, []);   // e.g. /property/1#tour
+  useEffect(() => { const h = (window.location.hash || "").replace("#", ""); if (["overview", "features", "location", "plan", "tour", "video", "visualize"].includes(h)) setTab(h); }, []);   // e.g. /property/1#tour
 
   if (err) return <div className="container"><Msg kind="err" text={"Couldn't load this property: " + err} onRetry={load} /></div>;
   if (res === undefined) return <div className="container"><Spinner /></div>;
@@ -42,7 +43,7 @@ export default function PropertyView({ id }) {
   const parking = p.parking_spots == null ? <Val v={null} /> : p.parking_spots === 0 ? "No parking" : `${p.parking_spots} spot${p.parking_spots > 1 ? "s" : ""}`;
   const video = youtubeLink(p.video_url);
   const loc = p.address || [p.locality, p.city].filter(Boolean).join(", ");
-  const tabs = [["overview", "Overview"], ["features", "Features"], ["location", "Location"], ["plan", "Floor plan"], ["tour", features.tours && p.has_tour ? "🧭 Virtual tour" : "360° tour"], ...(video ? [["video", "Video"]] : [])];
+  const tabs = [["overview", "Overview"], ["features", "Features"], ["location", "Location"], ["plan", "Floor plan"], ["tour", features.tours && p.has_tour ? "🧭 Virtual tour" : "360° tour"], ...(video ? [["video", "Video"]] : []), ...(p.featured_rank != null ? [["visualize", "✨ Visualize"]] : [])];
   function go(k, scroll) {
     setTab(k);
     try { window.history.replaceState(null, "", "#" + k); } catch {}
@@ -78,6 +79,7 @@ export default function PropertyView({ id }) {
       <div className="detail-head"><h1>{p.title}</h1>
         <div className="tags"><span className="tag">{offerLabel(p)}</span>{p.verification_status && <VerifyBadge p={p} />}<span className="tag tag-av">{availText(p)}</span>
           {p.is_demo && <span className="tag tag-demo">Demo listing</span>}</div>
+        {p.featured_rank != null && <p><a className="btn btn-ghost" href="#visualize" onClick={(e) => { e.preventDefault(); go("visualize", true); }}>✨ Visualize this home</a></p>}
         {features.tours && p.has_tour && <p><a className="btn btn-gold" href="#tour" onClick={(e) => { e.preventDefault(); go("tour", true); }}>🧭 Take virtual tour</a></p>}
         <p className="muted">📍 {loc}</p></div>
       <div className="gallery">
@@ -114,6 +116,7 @@ export default function PropertyView({ id }) {
         {tab === "features" && <section className="card sec"><h2>Features &amp; selling points</h2><Features p={p} /></section>}
         {tab === "location" && <section className="card sec"><h2>Location</h2><LocationBlock p={p} /></section>}
         {tab === "plan" && <section className="card sec"><h2>Floor plan &amp; layout</h2><FloorPlan p={p} /></section>}
+        {tab === "visualize" && p.featured_rank != null && <Visualizer p={p} images={images} />}
         {tab === "tour" && (features.tours && p.has_tour
           ? <section className="card sec" id="tour"><h2>🧭 Virtual tour</h2><VirtualTour propertyId={p.id} photos={photos} />{photos.some(isPixabay) && <PixabayCredit />}</section>
           : <section className="card sec"><h2>🧭 360° virtual tour</h2><Tour propertyId={p.id} /></section>)}

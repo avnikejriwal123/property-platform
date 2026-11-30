@@ -167,4 +167,25 @@ r.post("/search-events", handle(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// GET /api/properties/:id/renders -> saved AI concepts for this home (public; used for instant results and as a fallback)
+r.get("/properties/:id/renders", handle(async (req, res) => {
+  res.json(check(await req.sb.from("style_renders").select("room, style, wall_colour, custom_prompt, image_url, created_at").eq("property_id", req.params.id).order("created_at", { ascending: false }).limit(200)) || []);
+}));
+
+// POST /api/visualize { property_id, room, style, wall_colour?, custom_prompt? }  (login required)
+// Forwards to the Edge Function "visualize-room" with the user's own login token; the function checks it again.
+r.post("/visualize", handle(async (req, res) => {
+  if (!req.user) throw new ApiError(401, "Please log in to use the visualizer.", "login");
+  let r2, out = null;
+  try {
+    r2 = await fetch(`${SUPABASE_URL}/functions/v1/visualize-room`, {
+      method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: `Bearer ${req.token}` },
+      body: JSON.stringify(req.body || {}), signal: AbortSignal.timeout(120000),
+    });
+    out = await r2.json().catch(() => null);
+  } catch { out = null; }
+  if (!out) return res.status(503).json({ error: "The designer is busy right now. Please try again in a moment.", code: "busy" });
+  res.status(r2.status).json(out);
+}));
+
 export default r;

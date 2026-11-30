@@ -353,3 +353,25 @@ label.inline { display: inline-flex; gap: 8px; align-items: center; font-weight:
 .try-chip { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 8px 14px; min-height: 44px; font: inherit; font-size: .92rem; color: var(--ink); cursor: pointer; text-align: left; }
 .try-chip:hover { background: #f4f1ea; }
 .container > .searchwrap .try { justify-content: flex-start; }
+
+/* visualizer */
+.viz-rooms { display: flex; gap: 12px; flex-wrap: wrap; }
+.viz-room { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 6px 6px 10px; cursor: pointer; font: inherit; width: 140px; display: flex; flex-direction: column; gap: 6px; align-items: center; min-height: 44px; }
+.viz-room.on { border-color: var(--green); background: #eef2f0; }
+.vr-img { width: 100%; aspect-ratio: 4/3; border-radius: 10px; background: #dcd7cb center/cover no-repeat; display: block; }
+.swatches { display: flex; gap: 10px; flex-wrap: wrap; }
+.swatch { background: #fff; border: 2px solid var(--line); border-radius: 999px; padding: 4px 14px 4px 4px; display: inline-flex; align-items: center; gap: 8px; font: inherit; cursor: pointer; min-height: 44px; }
+.swatch.on { border-color: var(--green); background: #eef2f0; }
+.swatch .sw { width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(0,0,0,.12); display: block; }
+.viz-result { margin-top: 20px; }
+.viz-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.ba-stage { position: relative; width: 100%; aspect-ratio: 4/3; border-radius: 14px; overflow: hidden; background: #dcd7cb; user-select: none; }
+.ba-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ba-before { position: absolute; inset: 0; }
+.ba-line { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: #fff; box-shadow: 0 0 6px rgba(0,0,0,.4); pointer-events: none; }
+.ba-line span { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #fff; color: var(--ink); border-radius: 50%; width: 36px; height: 36px; display: grid; place-items: center; box-shadow: 0 1px 6px rgba(0,0,0,.35); }
+.ba-tag { position: absolute; top: 10px; background: rgba(0,0,0,.55); color: #fff; font-size: .8rem; padding: 2px 10px; border-radius: 999px; }
+.ba-tag.l { left: 10px; } .ba-tag.r { right: 10px; }
+.ba-range { width: 100%; margin-top: 8px; accent-color: var(--green); min-height: 44px; padding: 0; border: 0; background: none; }
+.detail-cols > *, .viz, .viz fieldset { min-width: 0; }
+.viz-room { width: calc(33% - 8px); min-width: 96px; max-width: 160px; }

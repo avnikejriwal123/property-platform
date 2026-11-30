@@ -1,0 +1,96 @@
+"use client";
+// "Visualize this home": pick a room photo + a style (+ wall colour or a short wish), get an AI concept with a before/after slider.
+// Sale homes: walls, floors, ceiling, cabinets, furniture and decor can change. Rent homes: only movable things (renter-friendly).
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useApp } from "./AppProvider";
+import { api } from "@/lib/api";
+import { friendlyError } from "@/lib/format";
+
+export const STYLES = [["premium", "Premium"], ["minimal", "Minimal"], ["boho", "Boho"], ["traditional_indian", "Traditional Indian"], ["scandinavian", "Scandinavian"], ["modern_luxury", "Modern Luxury"]];
+export const COLOURS = [["warm_white", "Warm White", "#f3ece0"], ["sage_green", "Sage Green", "#a9bfa3"], ["terracotta", "Terracotta", "#c2714f"], ["powder_blue", "Powder Blue", "#b8cfe0"], ["dusty_pink", "Dusty Pink", "#d9aeb0"], ["charcoal", "Charcoal", "#3b3f42"]];
+const ROOM_LABEL = { living: "Living room", bedroom: "Bedroom", kitchen: "Kitchen" };
+
+// the room a photo shows, from its file name (the same rule the pre-made small copies use)
+export function roomOf(url) { const f = String(url).split("/").pop().toLowerCase(); return /^living/.test(f) ? "living" : /^bedroom/.test(f) ? "bedroom" : /^kitchen/.test(f) ? "kitchen" : null; }
+
+function BeforeAfter({ before, after }) {
+  const [pos, setPos] = useState(50);
+  return (
+    <div className="ba">
+      <div className="ba-stage">
+        <img src={after} alt="After: the AI redesign" />
+        <div className="ba-before" style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}><img src={before} alt="Before: the original photo" /></div>
+        <div className="ba-line" style={{ left: pos + "%" }} aria-hidden="true"><span>⇆</span></div>
+        <span className="ba-tag l">Before</span><span className="ba-tag r">After</span>
+      </div>
+      <input className="ba-range" type="range" min="0" max="100" value={pos} onChange={(e) => setPos(Number(e.target.value))} aria-label="Slide to compare before and after" />
+    </div>
+  );
+}
+
+export default function Visualizer({ p, images }) {
+  const { user, toast } = useApp();
+  const rent = p.listing_type === "rent";
+  const rooms = []; images.forEach((im) => { const r = roomOf(im.image_url); if (r && !rooms.find((x) => x.room === r)) rooms.push({ room: r, url: im.image_url }); });
+  const order = ["living", "bedroom", "kitchen"]; rooms.sort((a, b) => order.indexOf(a.room) - order.indexOf(b.room));
+  const [roomSel, setRoom] = useState(null), [style, setStyle] = useState("premium"), [colour, setColour] = useState(""), [custom, setCustom] = useState("");
+  const [busy, setBusy] = useState(false), [res, setRes] = useState(null), [msg, setMsg] = useState(null), [saved, setSaved] = useState([]);
+  useEffect(() => { api("GET", `/properties/${p.id}/renders`).then(setSaved).catch(() => {}); }, [p.id]);
+
+  const room = roomSel || (rooms[0] && rooms[0].room);          // photos can arrive after this component first shows
+  const cur = rooms.find((r) => r.room === room);
+  const has = (st) => saved.some((x) => x.room === room && x.style === st && (rent || !colour ? !x.wall_colour : x.wall_colour === colour) && !x.custom_prompt);
+  const newest = () => saved.find((x) => x.room === room);
+
+  async function run() {
+    if (!cur) return;
+    setBusy(true); setMsg(null); setRes(null);
+    try {
+      const out = await api("POST", "/visualize", { property_id: p.id, room, style, wall_colour: rent ? null : colour || null, custom_prompt: custom.trim() || null });
+      setRes({ url: out.image_url, before: cur.url }); api("GET", `/properties/${p.id}/renders`).then(setSaved).catch(() => {});
+    } catch (e) {
+      const b = e.body || {}, fb = b.fallback_url || (newest() && newest().image_url);
+      if (e.code === "login") setMsg({ kind: "info", text: "Please log in to use the visualizer." });
+      else if (fb) { setRes({ url: fb, before: cur.url, fallback: true }); setMsg({ kind: "info", text: (e.code === "limit" ? e.message : "Our designer is busy or today's free limit is used up.") + " Here is a design we already made for this room." }); }
+      else setMsg({ kind: "err", text: friendlyError(e) });
+    } finally { setBusy(false); }
+  }
+  async function download() {
+    try {
+      const blob = await (await fetch(res.url)).blob(), a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = `aangan-${room}-${style}.jpg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    } catch { window.open(res.url, "_blank", "noopener"); toast("Opened the image: long-press or right-click to save."); }
+  }
+
+  if (!rooms.length) return <section className="card sec"><h2>✨ Visualize this home</h2><p className="muted">No room photos to redecorate yet.</p></section>;
+  return (
+    <section className="card sec viz" id="visualize">
+      <h2>✨ Visualize this home</h2>
+      <p className="muted" style={{ marginTop: -4 }}>See this home in a different style. Takes about 15 seconds.</p>
+      {rent && <p className="msg msg-info">Renting? We only change what you can move in yourself.</p>}
+      {!user ? <div className="msg msg-info">Please <Link href="/login">log in</Link> to visualize homes.</div> : <>
+        <fieldset className="fp-group"><legend>1. Room</legend>
+          <div className="viz-rooms">{rooms.map((r) => (
+            <button key={r.room} type="button" className={"viz-room" + (r.room === room ? " on" : "")} aria-pressed={r.room === room} onClick={() => { setRoom(r.room); setRes(null); setMsg(null); }}>
+              <span className="vr-img" style={{ backgroundImage: `url('${r.url}')` }} /><span>{ROOM_LABEL[r.room]}</span></button>))}</div></fieldset>
+        <fieldset className="fp-group"><legend>2. Style</legend>
+          <div className="choices">{STYLES.map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={style === k} className={"choice" + (style === k ? " on" : "")} onClick={() => setStyle(k)}>{t}{has(k) && <span className="ready" title="Already made: instant"> ⚡</span>}</button>)}</div></fieldset>
+        {!rent && <fieldset className="fp-group"><legend>3. Wall colour <span className="muted small">(optional)</span></legend>
+          <div className="swatches">{COLOURS.map(([k, t, hex]) => <button key={k} type="button" className={"swatch" + (colour === k ? " on" : "")} aria-pressed={colour === k} onClick={() => setColour(colour === k ? "" : k)}><span className="sw" style={{ background: hex }} />{t}</button>)}</div></fieldset>}
+        <div className="field"><label>{rent ? "3." : "4."} Or type a short wish <span className="muted small">(optional, max 150 characters)</span>
+          <input value={custom} maxLength={150} onChange={(e) => setCustom(e.target.value)} placeholder={rent ? "e.g. more plants and warm lamps" : "e.g. teal accent wall and wooden floor"} /></label></div>
+        <button className="btn" onClick={run} disabled={busy}>{busy ? "Redecorating…" : "Visualize"}</button>
+        {busy && <p className="muted" role="status" aria-live="polite">Redecorating… about 15 seconds. You can keep browsing.</p>}
+        {msg && <p className={`msg msg-${msg.kind}`}>{msg.text}</p>}
+        {res && <div className="viz-result">
+          <BeforeAfter before={res.before} after={res.url} />
+          <p className="small muted" style={{ margin: "8px 0" }}>AI concept. The real home may differ.</p>
+          <div className="viz-actions">
+            <button className="btn btn-ghost" onClick={() => { setRes(null); const el = document.getElementById("visualize"); el && el.scrollIntoView({ behavior: "smooth" }); }}>Try another style</button>
+            <button className="btn" onClick={download}>Download</button>
+          </div></div>}
+      </>}
+    </section>
+  );
+}
