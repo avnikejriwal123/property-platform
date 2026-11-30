@@ -6,7 +6,7 @@ export const PROFILES = {
     note: "Mid-range modern furnished flat",
     style: ["modern", "contemporary", "apartment", "furnished"],
     avoid: ["luxury", "villa", "mansion", "castle", "pool", "rustic", "vintage", "hotel", "hdr", "storm", "skyline", "cityscape", "night", "sunset", "dark", "downtown"],
-    pick: { exterior: 1929118 },        // hand-picked from the contact sheet
+    pick: { exterior: 1929118, living: 2732939, kitchen: 8323940 },        // hand-picked from the contact sheet
     wideQueries: ["panorama living room", "360 panorama interior", "wide angle kitchen interior", "panorama bedroom interior", "panoramic interior apartment", "360 room modern interior"],
     slots: {
       exterior: "residential apartment building exterior",
