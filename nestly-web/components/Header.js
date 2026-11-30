@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useApp, defaultName } from "./AppProvider";
 import { supabase } from "@/lib/api";
+import Logo from "./Logo";
 
 export default function Header() {
   const { user, compare, toast } = useApp();
@@ -22,7 +23,7 @@ export default function Header() {
   }
   return (
     <header className="site-header">
-      <Link className="brand" href="/">Aangan</Link>
+      <Link className="brand" href="/" aria-label="Aangan home"><Logo /></Link>
       <nav className="nav">
         {link("/search?type=sale", "Buy")}
         {link("/search?type=rent", "Rent")}
@@ -34,7 +35,7 @@ export default function Header() {
       <div className="auth-box">
         {user
           ? <><Link href="/account" className="acct">{defaultName(user)}</Link><button className="btn btn-small btn-ghost" onClick={logout}>Log out</button></>
-          : <Link className="btn btn-small" href="/login">Log in / Sign up</Link>}
+          : <Link className="btn btn-small btn-ghost" href="/login">Log in / Sign up</Link>}
       </div>
     </header>
   );

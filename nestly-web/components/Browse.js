@@ -7,6 +7,7 @@ import { useApp } from "./AppProvider";
 import { CardList, SkeletonCards } from "./PropertyCard";
 import FilterPanel from "./FilterPanel";
 import { Msg } from "./ui";
+import EmptyState from "./EmptyState";
 import { api, searchListings, toQuery } from "@/lib/api";
 import { parseSearch } from "@/lib/searchParser";
 import { DEMO_SEARCHES, matchDemo } from "@/lib/demoSearches";
@@ -115,12 +116,12 @@ export function SearchBar({ onSearch, thinking, big }) {
         <div className="sinput">
           <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} aria-label="Search homes" placeholder={listening ? "Listening…" : 'Try "2BHK rent Bangalore"'} />
           {supported && <button type="button" className={"mic" + (listening ? " on" : "")} onClick={toggleMic} aria-pressed={listening} aria-label={listening ? "Stop listening" : "Search by voice"}>
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12h-2Z" /></svg></button>}
+            {listening && <><i className="ring r1" /><i className="ring r2" /></>}<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12h-2Z" /></svg></button>}
         </div>
         <button className="btn" type="submit" disabled={thinking}>{thinking ? "Searching…" : "Search"}</button>
       </form>
       {supported && <div className="voice-row">
-        <span className="small muted" aria-live="polite">{listening ? "Listening… tap the mic to stop" : "Speak or type, in English or Hindi"}</span>
+        <span className="small muted" aria-live="polite">{listening ? (text ? <>Hearing: <b className="hindi">“{text}”</b></> : "Listening… tap the mic to stop") : "Speak or type, in English or Hindi"}</span>
         <span className="langs" role="group" aria-label="Voice language">
           <button type="button" className={lang === "en-IN" ? "on" : ""} aria-pressed={lang === "en-IN"} onClick={() => setLang("en-IN")} disabled={listening}>English</button>
           <button type="button" className={lang === "hi-IN" ? "on" : ""} aria-pressed={lang === "hi-IN"} onClick={() => setLang("hi-IN")} disabled={listening}>हिंदी</button>
@@ -139,8 +140,10 @@ export default function Browse({ b, heading }) {
   const { features } = useApp();
   const [rows, setRows] = useState(null), [err, setErr] = useState(null), [open, setOpen] = useState(false);
   const btn = useRef(null);
+  const [photos, setPhotos] = useState({}), [settled, setSettled] = useState(false);
   const [relaxed, setRelaxed] = useState(null);       // { rows, did: ["furnishing", "price +10%"] } when nothing matched exactly
-  const load = () => { setErr(null); setRows(null); setRelaxed(null); searchListings({ ...f, sort: sort === "recommended" ? "" : sort }).then((r) => { setRows(r); report(r.length); if (!r.length) closest().catch((e) => console.error("closest failed", e)); }).catch((e) => setErr(friendlyError(e))); };
+  const load = () => { setErr(null); setRows(null); setRelaxed(null); setSettled(false); searchListings({ ...f, sort: sort === "recommended" ? "" : sort }).then((r) => { setRows(r); window.__aanganHomes = true; report(r.length); loadPhotos(r); if (!r.length) closest().catch((e) => console.error("closest failed", e)).finally(() => setSettled(true)); }).catch((e) => { window.__aanganHomes = true; setErr(friendlyError(e)); }); };
+  const loadPhotos = (r) => { const ids = r.map((x) => x.id).slice(0, 60); if (ids.length) api("GET", "/properties/photos?ids=" + ids.join(",")).then((m) => setPhotos((o) => ({ ...o, ...m }))).catch(() => {}); };
   useEffect(load, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Never an empty page: relax the filters one at a time (cumulatively) until some homes appear
@@ -167,7 +170,7 @@ export default function Browse({ b, heading }) {
       if (!step()) continue;
       let got = await searchListings({ ...x, sort: sort === "recommended" ? "" : sort }).catch(() => []);
       if (near) got = got.filter((p) => near(p.bedrooms ?? 0));
-      if (got.length) { setRelaxed({ rows: got, did: [...did] }); return; }
+      if (got.length) { setRelaxed({ rows: got, did: [...did] }); loadPhotos(got); return; }
     }
   }
 
@@ -196,17 +199,17 @@ export default function Browse({ b, heading }) {
 
       {chips.length > 0 && (
         <div className="chips" aria-label="Active filters">
-          {chips.map((c) => <button key={c.id} className="chip" onClick={() => go({ ...f, ...c.clear })} aria-label={`Remove filter: ${c.label}`}>{c.label} <span aria-hidden="true">×</span></button>)}
+          {chips.map((c, ci) => <button key={c.id} className="chip" style={{ "--ci": ci }} onClick={() => go({ ...f, ...c.clear })} aria-label={`Remove filter: ${c.label}`}>{c.label} <span aria-hidden="true">×</span></button>)}
           <button className="chip-clear" onClick={() => go({})}>Clear all</button>
         </div>
       )}
 
-      {err ? <Msg kind="err" text={"We couldn't load the homes just now. " + err} onRetry={load} />
+      {err ? <EmptyState title="We couldn't load the homes just now" text={err}><button className="btn btn-small" onClick={load}>Try again</button></EmptyState>
         : !rows ? <SkeletonCards />
-        : rows.length ? <CardList rows={rows} mode={f.type} /> : !relaxed && !chips.length ? <div className="empty">No homes yet. Please check back soon.</div> : null}
+        : rows.length ? <CardList rows={rows} mode={f.type} photos={photos} /> : !relaxed && !chips.length ? <EmptyState title="No homes yet" text="New homes arrive often. Please check back soon." /> : chips.length && settled && !relaxed ? <EmptyState title="No homes match yet" text="Try removing a filter." /> : null}
       {rows && !rows.length && relaxed && <>
         <Msg kind="info" text={`No exact match. Here are the closest homes (we relaxed: ${relaxed.did.join(", ")}).`} />
-        <CardList rows={relaxed.rows} mode={relaxed.rows.every((p) => p.listing_type === "rent") ? "rent" : f.type} />
+        <CardList rows={relaxed.rows} mode={relaxed.rows.every((p) => p.listing_type === "rent") ? "rent" : f.type} photos={photos} />
       </>}
 
       {open && <FilterPanel f={f} places={places} features={features} onClose={() => { setOpen(false); btn.current && btn.current.focus(); }} onApply={(next) => { setOpen(false); go(next); }} />}

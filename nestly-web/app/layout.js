@@ -1,7 +1,11 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import Script from "next/script";
+import "./theme.css";
 import "./globals.css";
+import Logo from "@/components/Logo";
+import CompareTray from "@/components/CompareTray";
+import StepInCleanup from "@/components/StepInCleanup";
 import AppProvider from "@/components/AppProvider";
 import Header from "@/components/Header";
 import { PwaBars, InstallButton } from "@/components/Pwa";
@@ -10,27 +14,35 @@ export const metadata = {
   title: "Aangan — Step in before you move in.",
   description: "Aangan: step in before you move in. Buy or rent homes, explore them in a virtual tour, and book a visit.",
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
+  icons: { icon: [{ url: "/icons/icon.svg", type: "image/svg+xml" }, { url: "/icons/icon-32.png", sizes: "32x32", type: "image/png" }, { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }], apple: "/icons/apple-touch-icon.png" },
 };
-export const viewport = { themeColor: "#3f5f57" };
+export const viewport = { themeColor: "#C4704F" };
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
+        {/* Decides the intro mode BEFORE the page paints (full / short / none), so there is no flash. Details: components/Intro.js */}
+        <script dangerouslySetInnerHTML={{ __html: `(function(){try{var d=document.documentElement,s=sessionStorage;if(location.pathname!=="/"){s.setItem("aangan_intro_seen","1");return}if(/[?&]intro=1/.test(location.search)){d.dataset.intro="full";return}if(s.getItem("aangan_intro_seen"))return;d.dataset.intro=localStorage.getItem("aangan_visited")?"short":"full"}catch(e){}})()` }} />
+        {/* Fonts: Fraunces (headings), Plus Jakarta Sans (body), Mukta (Hindi). System fonts are the offline fallback. */}
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Mukta:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" />
         {/* 360° viewer (Pannellum) styles */}
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/pannellum/2.5.6/pannellum.css" />
       </head>
       <body>
         <AppProvider>
           <PwaBars />
-          <Suspense fallback={<header className="site-header"><span className="brand">Aangan</span></header>}>
+          <Suspense fallback={<header className="site-header"><span className="brand"><Logo /></span></header>}>
             <Header />
           </Suspense>
           <main id="app">{children}</main>
+          <StepInCleanup />
+          <CompareTray />
           <footer className="site-footer">
             <div className="foot-inner">
-              <div><strong className="foot-brand">Aangan</strong><span className="small"> Step in before you move in.</span></div>
+              <div><strong className="foot-brand"><Logo /></strong><span className="small"> Step in before you move in.</span></div>
               <nav className="foot-links" aria-label="Footer">
                 <Link href="/search?type=sale">Buy</Link><Link href="/search?type=rent">Rent</Link>
                 <Link href="/favourites">Favourites</Link><Link href="/compare">Compare</Link><Link href="/visits">My visits</Link>

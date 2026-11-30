@@ -8,6 +8,8 @@ import { api } from "@/lib/api";
 import { friendlyError } from "@/lib/format";
 
 export const STYLES = [["premium", "Premium"], ["minimal", "Minimal"], ["boho", "Boho"], ["traditional_indian", "Traditional Indian"], ["scandinavian", "Scandinavian"], ["modern_luxury", "Modern Luxury"]];
+// two colours per style: a tiny preview on each style button
+const STYLE_DOTS = { premium: ["#7A5C3E", "#D9C3A0"], minimal: ["#E6E2DA", "#A9A397"], boho: ["#B5651D", "#7C8F5C"], traditional_indian: ["#8C2F1B", "#D4A94F"], scandinavian: ["#F1EFEA", "#9DB4C0"], modern_luxury: ["#2B2B2E", "#C9A24B"] };
 export const COLOURS = [["warm_white", "Warm White", "#f3ece0"], ["sage_green", "Sage Green", "#a9bfa3"], ["terracotta", "Terracotta", "#c2714f"], ["powder_blue", "Powder Blue", "#b8cfe0"], ["dusty_pink", "Dusty Pink", "#d9aeb0"], ["charcoal", "Charcoal", "#3b3f42"]];
 const ROOM_LABEL = { living: "Living room", bedroom: "Bedroom", kitchen: "Kitchen" };
 
@@ -16,12 +18,14 @@ export function roomOf(url) { const f = String(url).split("/").pop().toLowerCase
 
 function BeforeAfter({ before, after }) {
   const [pos, setPos] = useState(50);
+  // drag the handle (or anywhere on the picture) with a finger or mouse; the slider below does the same for keyboards
+  const drag = (e) => { const r = e.currentTarget.getBoundingClientRect(); setPos(Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100))); };
   return (
     <div className="ba">
-      <div className="ba-stage">
+      <div className="ba-stage" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag(e); }} onPointerMove={(e) => e.buttons && drag(e)}>
         <img src={after} alt="After: the AI redesign" />
         <div className="ba-before" style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}><img src={before} alt="Before: the original photo" /></div>
-        <div className="ba-line" style={{ left: pos + "%" }} aria-hidden="true"><span>⇆</span></div>
+        <div className="ba-line" style={{ left: pos + "%" }} aria-hidden="true"><span className="ba-handle"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M6 4L2 9l4 5M12 4l4 5-4 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></span></div>
         <span className="ba-tag l">Before</span><span className="ba-tag r">After</span>
       </div>
       <input className="ba-range" type="range" min="0" max="100" value={pos} onChange={(e) => setPos(Number(e.target.value))} aria-label="Slide to compare before and after" />
@@ -75,7 +79,7 @@ export default function Visualizer({ p, images }) {
             <button key={r.room} type="button" className={"viz-room" + (r.room === room ? " on" : "")} aria-pressed={r.room === room} onClick={() => { setRoom(r.room); setRes(null); setMsg(null); }}>
               <span className="vr-img" style={{ backgroundImage: `url('${r.url}')` }} /><span>{ROOM_LABEL[r.room]}</span></button>))}</div></fieldset>
         <fieldset className="fp-group"><legend>2. Style</legend>
-          <div className="choices">{STYLES.map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={style === k} className={"choice" + (style === k ? " on" : "")} onClick={() => setStyle(k)}>{t}{has(k) && <span className="ready" title="Already made: instant"> ⚡</span>}</button>)}</div></fieldset>
+          <div className="choices">{STYLES.map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={style === k} className={"choice" + (style === k ? " on" : "")} onClick={() => setStyle(k)}><span className="sty" aria-hidden="true"><i style={{ background: STYLE_DOTS[k][0] }} /><i style={{ background: STYLE_DOTS[k][1] }} /></span>{t}{has(k) && <span className="ready" title="Already made: instant"> ⚡</span>}</button>)}</div></fieldset>
         {!rent && <fieldset className="fp-group"><legend>3. Wall colour <span className="muted small">(optional)</span></legend>
           <div className="swatches">{COLOURS.map(([k, t, hex]) => <button key={k} type="button" className={"swatch" + (colour === k ? " on" : "")} aria-pressed={colour === k} onClick={() => setColour(colour === k ? "" : k)}><span className="sw" style={{ background: hex }} />{t}</button>)}</div></fieldset>}
         <div className="field"><label>{rent ? "3." : "4."} Or type a short wish <span className="muted small">(optional, max 150 characters)</span>

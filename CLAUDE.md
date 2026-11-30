@@ -33,6 +33,10 @@
 - User decision (overrides "never service_role"): ONLY inside this function, Supabase's built-in `SUPABASE_SERVICE_ROLE_KEY` is used to save renders (`style_renders` table + `style-renders` bucket). It is never in the app code, git or the browser. `service_role` has select+insert on `style_renders` only.
 - Small (480px) source photos live in `style-renders/_src/<property_id>/<room>.jpg` (made by `tools/visualizer-prep.mjs`); the model only accepts inputs under 512x512. Pre-made demo renders: `tools/visualizer-pregen.mjs` (needs the temporary `PREGEN_KEY` secret; unset it when done).
 
+## Design (Courtyard clay)
+- ALL colours, fonts, spacing, radius and motion live in `nestly-web/app/theme.css` (change the 5 `--c-*` palette lines to re-theme). `node tools/contrast-check.mjs` verifies WCAG AA for the colour pairs.
+- Intro: `components/Intro.js` (+ the tiny script in `app/layout.js` `<head>` that picks full/short/none). `?intro=1` forces the full intro. Step-in arch transition: `lib/stepIn.js`.
+
 ## Versioning
 - After each working version, commit to git and tag it (v0, v1, v2, ...).
 

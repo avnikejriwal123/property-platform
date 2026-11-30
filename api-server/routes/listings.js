@@ -88,6 +88,16 @@ r.get("/properties/by-ids", handle(async (req, res) => {
   res.json(check(await req.sb.from("properties_feed").select("*").in("id", ids)) || []);
 }));
 
+// GET /api/properties/photos?ids=a,b,c -> { "<id>": [first 4 photo urls], ... }   (swipeable photos on listing cards)
+r.get("/properties/photos", handle(async (req, res) => {
+  const ids = String(req.query.ids || "").split(",").filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 60);
+  if (!ids.length) return res.json({});
+  const rows = check(await req.sb.from("property_images").select("property_id, image_url, sort_order").in("property_id", ids).order("sort_order")) || [];
+  const out = {};
+  rows.forEach((x) => { (out[x.property_id] = out[x.property_id] || []).length < 4 && out[x.property_id].push(x.image_url); });
+  res.json(out);
+}));
+
 // GET /api/properties/:id  -> { listing, status, isMine }
 // Public listings come from the view. A seller can also open their own draft.
 r.get("/properties/:id", handle(async (req, res) => {

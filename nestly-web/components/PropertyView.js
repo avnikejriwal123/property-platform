@@ -6,6 +6,8 @@ import { useApp } from "./AppProvider";
 import { VISIT_TYPE } from "./VisitInfo";
 import { VerifyBadge } from "./PropertyCard";
 import Visualizer from "./Visualizer";
+import EmptyState from "./EmptyState";
+import { stepIn } from "@/lib/stepIn";
 import VirtualTour, { PixabayCredit, isPixabay } from "./VirtualTour";
 import { Tour, FloorPlan, Features, LocationBlock } from "./explore";
 import { Msg, Modal, Spinner, Val } from "./ui";
@@ -34,7 +36,7 @@ export default function PropertyView({ id }) {
 
   if (err) return <div className="container"><Msg kind="err" text={"Couldn't load this property: " + err} onRetry={load} /></div>;
   if (res === undefined) return <div className="container"><Spinner /></div>;
-  if (!res) return <div className="container empty"><h2>Property not found</h2><p>It may have been unpublished.</p><Link className="btn" href="/">Back to home</Link></div>;
+  if (!res) return <div className="container"><EmptyState title="We couldn't find this home" text="It may have been unpublished. Let's find you another."><Link className="btn" href="/">Back to home</Link></EmptyState></div>;
 
   const p = res.listing, isMine = res.isMine;
   const photos = images.map((i) => i.image_url);
@@ -80,7 +82,7 @@ export default function PropertyView({ id }) {
         <div className="tags"><span className="tag">{offerLabel(p)}</span>{p.verification_status && <VerifyBadge p={p} />}<span className="tag tag-av">{availText(p)}</span>
           {p.is_demo && <span className="tag tag-demo">Demo listing</span>}</div>
         {p.featured_rank != null && <p><a className="btn btn-ghost" href="#visualize" onClick={(e) => { e.preventDefault(); go("visualize", true); }}>✨ Visualize this home</a></p>}
-        {features.tours && p.has_tour && <p><a className="btn btn-gold" href="#tour" onClick={(e) => { e.preventDefault(); go("tour", true); }}>🧭 Take virtual tour</a></p>}
+        {features.tours && p.has_tour && <p><a className="btn" href="#tour" onClick={(e) => { e.preventDefault(); const h = stepIn(e.currentTarget, photos[0], () => { go("tour", true); setTimeout(() => h.dismiss(), 150); }); }}>Step in</a> <span className="small muted">Take the virtual tour</span></p>}
         <p className="muted">📍 {loc}</p></div>
       <div className="gallery">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -123,10 +125,10 @@ export default function PropertyView({ id }) {
         {tab === "video" && video && <section className="card sec"><h2>Video</h2><a href={video} target="_blank" rel="noopener noreferrer">Watch the property video ↗</a></section>}
       </div>
         {!isMine && <div className="action-col card">
-          <button className={"btn" + (savedIds.has(p.id) ? "" : " btn-ghost")} onClick={fav}>{savedIds.has(p.id) ? "♥ Saved" : "♡ Favourite"}</button>
+          <button className={"btn btn-ghost" + (savedIds.has(p.id) ? " saved" : "")} onClick={fav}>{savedIds.has(p.id) ? "♥ Saved" : "♡ Favourite"}</button>
           <button className="btn btn-ghost" onClick={() => { const r = toggleCompare(p.id); if (r !== null) toast(r ? "Added to compare" : "Removed from compare"); }}>{compare.includes(p.id) ? "✓ In compare list" : "+ Compare"}</button>
-          <button className="btn" onClick={() => requireLogin("Log in to send an enquiry.") && setModal("enq")}>✉ Enquire</button>
-          <button className="btn btn-gold" onClick={() => requireLogin("Log in to schedule a visit.") && setModal("visit")}>📅 Schedule a Visit</button>
+          <button className="btn btn-soft" onClick={() => requireLogin("Log in to send an enquiry.") && setModal("enq")}>✉ Enquire</button>
+          <button className={"btn " + (features.tours && p.has_tour ? "btn-soft" : "")} onClick={() => requireLogin("Log in to schedule a visit.") && setModal("visit")}>📅 Schedule a Visit</button>
           <small className="muted">Seller contact details are shared only after you enquire or book.</small>
         </div>}
       </div>

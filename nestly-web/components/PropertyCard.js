@@ -1,12 +1,17 @@
 "use client";
+import { useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import EmptyState from "./EmptyState";
+import { stepIn } from "@/lib/stepIn";
 import { useApp } from "./AppProvider";
 import { inr, priceText, bedsBaths, friendlyError, PLACEHOLDER } from "@/lib/format";
 
+const Tick = () => <svg className="tick" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 export function VerifyBadge({ p }) {
-  const m = { verified: ["✓ Verified", "vb-ok"], pending: ["⏳ Verification pending", "vb-wait"], under_review: ["🔍 Under review", "vb-wait"], rejected: ["Not verified", "vb-no"], not_submitted: ["Not yet verified", "vb-no"] };
+  const m = { verified: ["Verified owner (demo)", "vb-ok"], pending: ["Verification pending", "vb-wait"], under_review: ["Under review", "vb-wait"], rejected: ["Not verified", "vb-no"], not_submitted: ["Not yet verified", "vb-no"] };
   const [t, c] = m[p.verification_status] || m.not_submitted;
-  return <span className={`vbadge ${c}`}>{t}</span>;
+  return <span className={`vbadge ${c}`}>{p.verification_status === "verified" && <Tick />}{t}</span>;
 }
 
 // Price shown depends on Buy/Rent mode: a "rent and sale" listing shows its sale price in Buy mode.
@@ -15,45 +20,60 @@ function PriceLine({ p, mode }) {
   return <><div className="price">{priceText(p)}</div>{p.sale_price != null && mode !== "sale" && <div className="small muted">or {inr(p.sale_price)} to buy</div>}</>;
 }
 
-// A calm card: photo, title, locality + city, price, beds/baths/area, and at most 2 badges.
+// A calm card: photo(s), title, locality + city, price, beds/baths/area, and at most 2 badges.
 // Everything else (type, furnishing, availability, description...) lives on the detail page.
 const placeText = (p) => [p.locality, p.city].filter(Boolean).join(", ");
+const TourIcon = () => <svg className="spin-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /><path d="M13.8 2v3.2h-3.2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
-export default function PropertyCard({ p, mode = "" }) {
+export default function PropertyCard({ p, mode = "", photos, index = 0 }) {
   const { savedIds, toggleSaved, compare, toggleCompare, toast, requireLogin } = useApp();
-  const saved = savedIds.has(p.id);
+  const router = useRouter(), strip = useRef(null), [slide, setSlide] = useState(0);
+  const saved = savedIds.has(p.id), href = `/property/${p.id}`, featured = p.featured_rank != null;
+  const imgs = (photos && photos.length ? photos : [p.cover_image_url || PLACEHOLDER]).slice(0, 4);
   async function fav() {
     if (!requireLogin("Log in to save favourites.")) return;
     try { const on = await toggleSaved(p.id); toast(on ? "Saved to favourites" : "Removed from favourites"); }
     catch (e) { toast(friendlyError(e), true); }
   }
-  const badges = [p.has_tour && "Virtual tour", p.verification_status === "verified" && "Verified owner"].filter(Boolean).slice(0, 2);
+  // "Step in": the photo grows to full screen through the arch shape, then the page opens
+  function open(e) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+    e.preventDefault();
+    stepIn(strip.current, imgs[slide] || imgs[0], () => router.push(href));
+  }
+  const badges = [p.has_tour && "tour", p.verification_status === "verified" && "verified"].filter(Boolean).slice(0, 2);
   return (
-    <article className="pcard">
-      <Link href={`/property/${p.id}`} className="img" style={{ backgroundImage: `url('${p.cover_image_url || PLACEHOLDER}')` }} aria-label={`Open ${p.title}`}>
+    <article className={"pcard rise" + (featured ? " featured" : "")} style={{ "--i": Math.min(index, 14) }}>
+      <div className="strip-wrap">
+        <div className="strip" ref={strip} onScroll={(e) => setSlide(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
+          {imgs.map((u, i) => <Link key={i} href={href} onClick={open} className="slide" style={{ backgroundImage: `url('${u}')` }} aria-label={i ? `Photo ${i + 1} of ${p.title}` : `Open ${p.title}`} tabIndex={i ? -1 : 0} />)}
+        </div>
+        {imgs.length > 1 && <div className="dots" aria-hidden="true">{imgs.map((_, i) => <i key={i} className={i === slide ? "on" : ""} />)}</div>}
         {p.is_demo && <span className="demo-label">Demo listing</span>}
-      </Link>
-      <button className={"heart" + (saved ? " on" : "")} onClick={fav} aria-label={saved ? "Remove from favourites" : "Save to favourites"}>{saved ? "♥" : "♡"}</button>
+      </div>
+      <button className={"heart" + (saved ? " on" : "")} onClick={fav} aria-label={saved ? "Remove from favourites" : "Save to favourites"} aria-pressed={saved}>{saved ? "♥" : "♡"}</button>
       <div className="body">
         <PriceLine p={p} mode={mode} />
-        <h3><Link className="title" href={`/property/${p.id}`}>{p.title}</Link></h3>
+        <h3><Link className="title" href={href} onClick={open}>{p.title}</Link></h3>
         <div className="facts">{placeText(p)}</div>
         <div className="facts">{bedsBaths(p)}</div>
-        {badges.length > 0 && <div className="tags">{badges.map((b) => <span key={b} className="tag">{b}</span>)}</div>}
+        {badges.length > 0 && <div className="tags">{badges.map((b) => b === "tour"
+          ? <span key={b} className="tag tag-tour"><TourIcon /> Virtual tour</span>
+          : <span key={b} className="tag tag-verified"><Tick /> Verified owner (demo)</span>)}</div>}
       </div>
       <div className="actions">
         <label className="check" style={{ margin: 0 }}>
           <input type="checkbox" checked={compare.includes(p.id)} onChange={() => { const r = toggleCompare(p.id); if (r !== null) toast(r ? "Added to compare" : "Removed from compare"); }} /> Compare
         </label>
-        <Link className="btn btn-small" href={`/property/${p.id}`}>Explore Property</Link>
+        <Link className="btn btn-small btn-soft" href={href} onClick={open}>Step in</Link>
       </div>
     </article>
   );
 }
 
-export function CardList({ rows, mode, empty = "Nothing here yet." }) {
-  if (!rows.length) return <div className="empty">{empty}</div>;
-  return <div className="cards">{rows.map((p) => <PropertyCard key={p.id} p={p} mode={mode} />)}</div>;
+export function CardList({ rows, mode, photos = {}, empty = "Nothing here yet." }) {
+  if (!rows.length) return <EmptyState title={empty} />;
+  return <div className="cards">{rows.map((p, i) => <PropertyCard key={p.id} p={p} mode={mode} photos={photos[p.id]} index={i} />)}</div>;
 }
 
 // Grey placeholder cards shown while homes load

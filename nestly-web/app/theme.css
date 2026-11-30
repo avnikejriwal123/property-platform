@@ -1,0 +1,52 @@
+/* =====================================================================
+   AANGAN THEME: the ONLY place for colours, fonts, spacing, radius and motion.
+   Change the 5 palette lines below and the whole site follows.
+   ===================================================================== */
+:root {
+  /* ---- palette: "Courtyard clay" ---- */
+  --c-primary: #C4704F;     /* terracotta */
+  --c-secondary: #8A9A7B;   /* sage */
+  --c-surface: #EADFCF;     /* sand */
+  --c-bg: #FAF6EF;          /* ivory */
+  --c-text: #3B2F2A;        /* deep brown */
+
+  /* ---- derived colours (do not edit; they follow the palette) ---- */
+  --primary-strong: color-mix(in srgb, var(--c-primary) 76%, #000);   /* solid buttons: white text passes AA on this */
+  --primary-pressed: color-mix(in srgb, var(--c-primary) 62%, #000);
+  --primary-ink: color-mix(in srgb, var(--c-primary) 55%, #000);      /* terracotta used as TEXT on light backgrounds */
+  --primary-tint: color-mix(in srgb, var(--c-primary) 13%, var(--c-bg));
+  --secondary-ink: color-mix(in srgb, var(--c-secondary) 38%, #000);  /* sage as TEXT */
+  --secondary-tint: color-mix(in srgb, var(--c-secondary) 24%, var(--c-bg));
+  --card: color-mix(in srgb, #fff 62%, var(--c-bg));
+  --hover: color-mix(in srgb, var(--c-surface) 45%, var(--c-bg));
+  --muted: color-mix(in srgb, var(--c-text) 78%, var(--c-bg));
+  --line: color-mix(in srgb, var(--c-surface) 70%, var(--c-bg));
+  --line-strong: color-mix(in srgb, var(--c-text) 28%, var(--c-bg));
+  --err-bg: #F6DDD6; --err-ink: #7F2615;
+  --ok-bg: var(--secondary-tint); --ok-ink: var(--secondary-ink);
+
+  /* ---- fonts ---- */
+  --font-head: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-body: "Plus Jakarta Sans", "Mukta", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-hindi: "Mukta", "Plus Jakarta Sans", system-ui, sans-serif;
+
+  /* ---- spacing, shape, shadow ---- */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 40px; --space-7: 64px;
+  --radius: 12px; --radius-sm: 8px; --radius-pill: 999px;
+  --shadow-1: 0 1px 2px color-mix(in srgb, var(--c-text) 6%, transparent), 0 4px 14px color-mix(in srgb, var(--c-text) 6%, transparent);
+  --shadow-2: 0 8px 28px color-mix(in srgb, var(--c-text) 12%, transparent);
+
+  /* ---- motion: 150-400ms, ease-out, nothing bouncy ---- */
+  --ease: cubic-bezier(.22, .61, .36, 1);
+  --t-fast: 150ms; --t-med: 250ms; --t-slow: 400ms;
+
+  /* ---- names the older styles still use (aliases) ---- */
+  --green: var(--primary-strong); --green-d: var(--primary-pressed);
+  --bg: var(--c-bg); --ink: var(--c-text); --gold: var(--c-surface);
+  --bad: var(--err-ink); --ok: var(--secondary-ink); --warn: var(--primary-ink);
+}
+
+/* Reduced motion: no animations or transitions anywhere */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
