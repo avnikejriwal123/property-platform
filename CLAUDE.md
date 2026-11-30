@@ -12,7 +12,10 @@
 - Never ask the user to paste their database password in chat, and never save it in a file in this project.
   If a command needs browser login or the DB password (`supabase login`, `supabase link`), give the user the exact command to type in their own Terminal.
 
-## Node.js server (added by user decision; overrides the old "no other backend" rule)
+## API (now INSIDE Next.js; Render is not used)
+- The API lives in `nestly-web/server/` (Express-style route files + `express-lite.js`/`multer-lite.js`) and is served by `nestly-web/app/api/[[...path]]/route.js` on Vercel. No `API_URL`. `api-server/` below is the OLD standalone version, kept only for the plain-HTML `byop-app`.
+
+## Node.js server (old; added by user decision; overrides the old "no other backend" rule)
 - `api-server/` is a Node.js + Express server: it serves `byop-app/` and ALL data goes through its `/api/*` routes
   (`routes/listings.js` public, `routes/me.js` logged-in user, `routes/seller.js` seller + uploads).
 - The browser uses supabase-js ONLY for login/logout/session. Every data read/write is a `fetch` to `/api/...` via `api()` in `byop-app/js/data.js`.
