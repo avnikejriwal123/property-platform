@@ -23,6 +23,11 @@
 - Secrets (e.g. ANTHROPIC_API_KEY) live ONLY in environment variables on the server, never in code, git or the browser. `.env` stays git-ignored.
 - Run locally: `cd api-server && npm install && npm start` then open http://localhost:3000
 
+## AI search (Part 2)
+- Supabase Edge Function `ai-search` (`supabase/functions/ai-search/`, deployed with `--no-verify-jwt --use-api`) calls Cloudflare Workers AI; secrets `CF_ACCOUNT_ID`/`CF_API_TOKEN` live ONLY in Supabase secrets. The browser never calls it: it calls `POST /api/ai-search` (Node), which forwards with the publishable key. On any failure the browser falls back to `lib/searchParser.js`.
+- `POST /api/search-events` writes to the insert-only `search_events` table (analytics; read it in the Supabase dashboard).
+- NEVER run `supabase secrets list` (it prints the secret values).
+
 ## Versioning
 - After each working version, commit to git and tag it (v0, v1, v2, ...).
 

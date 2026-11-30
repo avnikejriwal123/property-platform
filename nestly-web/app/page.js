@@ -15,7 +15,7 @@ function HomeInner() {
       <section className="hero"><div className="hero-inner">
         <h1>Aangan</h1>
         <p className="tagline">Step in before you move in.</p>
-        <SearchBar onSearch={b.search} big />
+        <SearchBar onSearch={b.search} thinking={b.thinking} big />
       </div></section>
       <div className="container"><Browse b={b} heading="All homes" /></div>
     </>

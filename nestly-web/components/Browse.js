@@ -13,22 +13,54 @@ import { TYPE_LABEL, FURN_LABEL, inr, friendlyError } from "@/lib/format";
 
 export const FILTER_KEYS = ["type", "q", "city", "locality", "location", "property_type", "category", "price_min", "price_max", "bedrooms", "bathrooms", "area_min", "furnishing", "available_by", "verified", "has_tour"];
 
+// AI answer (edge-function names) -> the website's own filter names
+function fromAi(a) {
+  const f = {};
+  if (a.listing_type) f.type = a.listing_type;
+  ["city", "locality", "property_type", "furnishing", "price_min", "price_max"].forEach((k) => { if (a[k]) f[k] = a[k]; });
+  if (a.bedrooms_min !== undefined) f.bedrooms = a.bedrooms_min === 0 ? "studio" : a.bedrooms_min >= 4 ? "4" : String(a.bedrooms_min);
+  if (a.bathrooms_min) f.bathrooms = String(Math.min(a.bathrooms_min, 3));
+  if (a.amenities && a.amenities.length) f.amenities = a.amenities;
+  if (a.has_tour) f.has_tour = "1";
+  return f;
+}
+
 // URL <-> filters
 export function useBrowse() {
   const router = useRouter(), pathname = usePathname(), params = useSearchParams();
-  const [places, setPlaces] = useState([]);
+  const [places, setPlaces] = useState([]), [thinking, setThinking] = useState(false);
+  const pending = useRef(null);                       // the search we still have to report to analytics
   useEffect(() => { api("GET", "/places").then(setPlaces).catch(() => {}); }, []);
   const f = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) || ""]));
   f.amenities = params.get("amenities") ? params.get("amenities").split(",") : [];
   const sort = params.get("sort") || "recommended";
   const key = params.toString();
   const go = (filters, nextSort = sort) => router.push(pathname + "?" + toQuery({ ...filters, sort: nextSort === "recommended" ? "" : nextSort }), { scroll: false });
-  // The search bar: understand the typed text, add it to the current filters
-  const search = (text) => {
-    const { filters, rest } = parseSearch(text, places);
-    go({ ...f, ...filters, q: rest });
+
+  // The search bar. The AI understands English, Hindi and Hinglish; if it is unavailable
+  // (error, or the free daily limit is used up) the built-in parser (lib/searchParser.js) takes over.
+  async function search(text, source = "text") {
+    text = String(text || "").trim().slice(0, 300);
+    if (!text) return;
+    setThinking(true);
+    let filters, nextSort;
+    try {
+      const out = await api("POST", "/ai-search", { text });
+      filters = fromAi(out.filters || {}); nextSort = out.filters && out.filters.sort;
+    } catch {
+      const parsed = parseSearch(text, places);
+      ({ sort: nextSort, ...filters } = { ...parsed.filters }); if (parsed.rest) filters.q = parsed.rest;
+    }
+    pending.current = { text, filters: { ...filters, ...(nextSort ? { sort: nextSort } : {}) }, source };
+    setThinking(false);
+    go(filters, nextSort || "recommended");
+  }
+  // called by Browse once the results are in
+  const report = (count) => {
+    const p = pending.current; pending.current = null;
+    if (p) api("POST", "/search-events", { text: p.text, filters: p.filters, source: p.source, count }).catch(() => {});
   };
-  return { f, sort, key, places, go, search };
+  return { f, sort, key, places, go, search, thinking, report };
 }
 
 // ---- chips: one removable chip per active filter ----
@@ -56,31 +88,83 @@ function chipList(f) {
   return out;
 }
 
-export function SearchBar({ initial = "", onSearch, big }) {
-  const [text, setText] = useState(initial);
+// Search box with a microphone (browser speech recognition; audio is never recorded or stored)
+export function SearchBar({ onSearch, thinking, big }) {
+  const [text, setText] = useState(""), [lang, setLang] = useState("en-IN"), [supported, setSupported] = useState(null), [listening, setListening] = useState(false);
+  const rec = useRef(null), heard = useRef("");
+  useEffect(() => setSupported(!!(window.SpeechRecognition || window.webkitSpeechRecognition)), []);
+  useEffect(() => () => rec.current && rec.current.abort(), []);
+
+  function toggleMic() {
+    if (listening) { rec.current && rec.current.stop(); return; }              // tap again = stop
+    const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const r = new R(); rec.current = r; heard.current = "";
+    r.lang = lang; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+    r.onresult = (e) => { const t = [...e.results].map((x) => x[0].transcript).join(" ").trim(); heard.current = t; setText(t); };
+    r.onerror = () => { heard.current = ""; };
+    r.onend = () => { setListening(false); const t = heard.current.trim(); if (t) { onSearch(t, "voice"); setText(""); } };
+    setText(""); setListening(true);
+    try { r.start(); } catch { setListening(false); }
+  }
   return (
-    <form className={"searchbar" + (big ? " big" : "")} role="search" onSubmit={(e) => { e.preventDefault(); onSearch(text); setText(""); }}>
-      <input value={text} onChange={(e) => setText(e.target.value)} aria-label="Search homes" placeholder='Try "2BHK rent Bangalore"' />
-      <button className="btn" type="submit">Search</button>
-    </form>
+    <div className="searchwrap">
+      <form className={"searchbar" + (big ? " big" : "")} role="search" onSubmit={(e) => { e.preventDefault(); if (listening) rec.current && rec.current.abort(); setListening(false); onSearch(text, "text"); setText(""); }}>
+        <div className="sinput">
+          <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} aria-label="Search homes" placeholder={listening ? "Listening…" : 'Try "2BHK rent Bangalore"'} />
+          {supported && <button type="button" className={"mic" + (listening ? " on" : "")} onClick={toggleMic} aria-pressed={listening} aria-label={listening ? "Stop listening" : "Search by voice"}>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12h-2Z" /></svg></button>}
+        </div>
+        <button className="btn" type="submit" disabled={thinking}>{thinking ? "Searching…" : "Search"}</button>
+      </form>
+      {supported && <div className="voice-row">
+        <span className="small muted" aria-live="polite">{listening ? "Listening… tap the mic to stop" : "Speak or type, in English or Hindi"}</span>
+        <span className="langs" role="group" aria-label="Voice language">
+          <button type="button" className={lang === "en-IN" ? "on" : ""} aria-pressed={lang === "en-IN"} onClick={() => setLang("en-IN")} disabled={listening}>English</button>
+          <button type="button" className={lang === "hi-IN" ? "on" : ""} aria-pressed={lang === "hi-IN"} onClick={() => setLang("hi-IN")} disabled={listening}>हिंदी</button>
+        </span></div>}
+      {supported === false && <p className="small muted voice-row">Voice search works in Chrome, Edge and Safari.</p>}
+    </div>
   );
 }
 
 export default function Browse({ b, heading }) {
-  const { f, sort, key, places, go } = b;
+  const { f, sort, key, places, go, report } = b;
   const { features } = useApp();
   const [rows, setRows] = useState(null), [err, setErr] = useState(null), [open, setOpen] = useState(false);
   const btn = useRef(null);
-  const load = () => { setErr(null); setRows(null); searchListings({ ...f, sort: sort === "recommended" ? "" : sort }).then(setRows).catch((e) => setErr(friendlyError(e))); };
+  const [hint, setHint] = useState(null);
+  const load = () => { setErr(null); setRows(null); setHint(null); searchListings({ ...f, sort: sort === "recommended" ? "" : sort }).then((r) => { setRows(r); report(r.length); suggest(r); }).catch((e) => setErr(friendlyError(e))); };
   useEffect(load, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Nothing matched: find the smallest change that gives results ("Try up to ₹55,000: 1 more home")
+  async function suggest(r) {
+    if (r.length || !chipList(f).length) return;
+    const q = (x) => searchListings({ ...x, sort: "" }).catch(() => []);
+    const tries = [];
+    if (f.price_max) {
+      const step = Number(f.price_max) < 1e6 ? 5000 : Number(f.price_max) < 1e7 ? 1e5 : 5e5;
+      [1.1, 1.25, 1.5].forEach((m) => { const v = Math.ceil((Number(f.price_max) * m) / step) * step; tries.push([{ ...f, price_max: v }, `Try up to ${inr(v)}`]); });
+    }
+    [["furnishing", "furnishing"], ["has_tour", "the virtual-tour filter"], ["bedrooms", "the bedrooms filter"], ["bathrooms", "the bathrooms filter"], ["locality", "the locality"], ["property_type", "the property type"], ["price_min", "the minimum price"], ["amenities", "the amenities"]]
+      .forEach(([k, label]) => { if (Array.isArray(f[k]) ? f[k].length : f[k]) tries.push([{ ...f, [k]: Array.isArray(f[k]) ? [] : "" }, `Try removing ${label}`]); });
+    for (const [x, label] of tries) {
+      const got = await q(x);
+      if (got.length) { setHint({ filters: x, text: `${label}: ${got.length} ${got.length === 1 ? "home" : "homes"}` }); return; }
+    }
+  }
+
   const chips = chipList(f);
+  const place = f.locality ? [f.locality, f.city].filter(Boolean).join(", ") : f.city;
+  const priceTxt = f.price_min && f.price_max ? ` between ${inr(f.price_min)} and ${inr(f.price_max)}` : f.price_max ? ` under ${inr(f.price_max)}` : f.price_min ? ` above ${inr(f.price_min)}` : "";
+  // shown only when a search or filter is active, so the plain home page doesn't announce how many homes there are
+  const line = rows && chips.length ? `Showing ${rows.length} ${rows.length === 1 ? "home" : "homes"}${f.type ? (f.type === "rent" ? " for rent" : " for sale") : ""}${place ? " in " + place : ""}${priceTxt}` : "";
 
   return (
     <section className="browse" id="homes" aria-labelledby="homes-h">
       <div className="browse-head">
         <div>
           <h2 id="homes-h">{heading || "Homes"}</h2>
+          {line && <p className="results-line" aria-live="polite">{line}</p>}
         </div>
         <div className="browse-tools">
           <button ref={btn} className="btn btn-ghost" onClick={() => setOpen(true)} aria-haspopup="dialog">Filters{chips.length > 0 && <span className="count">{chips.length}</span>}</button>
@@ -102,6 +186,7 @@ export default function Browse({ b, heading }) {
       {err ? <Msg kind="err" text={"We couldn't load the homes just now. " + err} onRetry={load} />
         : !rows ? <SkeletonCards />
         : <CardList rows={rows} mode={f.type} empty="No homes match yet. Try removing a filter." />}
+      {rows && !rows.length && hint && <div className="hint"><span>{hint.text}</span> <button className="btn btn-small" onClick={() => go(hint.filters)}>Show them</button></div>}
 
       {open && <FilterPanel f={f} places={places} features={features} onClose={() => { setOpen(false); btn.current && btn.current.focus(); }} onApply={(next) => { setOpen(false); go(next); }} />}
     </section>

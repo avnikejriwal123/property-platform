@@ -1,6 +1,6 @@
 // Public listing APIs: search, one property, photos, 360° tour, taken visit times, page views.
 import { Router } from "express";
-import { check, handle, getFeatures, ApiError } from "../lib/supabase.js";
+import { check, handle, getFeatures, ApiError, SUPABASE_URL, SUPABASE_KEY } from "../lib/supabase.js";
 import { myOwner } from "./me.js";
 
 const r = Router();
@@ -131,6 +131,39 @@ r.get("/properties/:id/booked-slots", handle(async (req, res) => {
 // Adds 1 to the view count (for "Most popular"). Never fails loudly.
 r.post("/properties/:id/view", handle(async (req, res) => {
   if ((await getFeatures()).stage1) await req.sb.rpc("record_view", { p_property_id: req.params.id });
+  res.json({ ok: true });
+}));
+
+// POST /api/ai-search { text }  -> { filters, source }
+// Passes the words to the Supabase Edge Function "ai-search" (which talks to Cloudflare Workers AI).
+// Only the publishable key is used. Any failure answers 503 so the website falls back to its built-in parser.
+r.post("/ai-search", handle(async (req, res) => {
+  const text = String((req.body && req.body.text) || "").replace(/\s+/g, " ").trim();
+  if (!text) throw new ApiError(400, "Please type or say what you are looking for.");
+  if (text.length > 300) throw new ApiError(400, "That is too long. Please keep it under 300 characters.");
+  let out = null;
+  try {
+    const r2 = await fetch(`${SUPABASE_URL}/functions/v1/ai-search`, {
+      method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+      body: JSON.stringify({ text }), signal: AbortSignal.timeout(12000),
+    });
+    out = r2.ok ? await r2.json() : null;
+  } catch { out = null; }
+  if (!out || !out.filters) throw new ApiError(503, "AI search is unavailable right now.");
+  res.json({ filters: out.filters, source: "ai" });
+}));
+
+// POST /api/search-events { text, filters, source: "voice"|"text", count }  (analytics; never fails loudly)
+r.post("/search-events", handle(async (req, res) => {
+  const b = req.body || {};
+  const text = String(b.text || "").trim().slice(0, 300);
+  if (text && (b.source === "voice" || b.source === "text")) {
+    const filters = b.filters && typeof b.filters === "object" ? b.filters : {};
+    await req.sb.from("search_events").insert({
+      user_id: req.user ? req.user.id : null, query_text: text, parsed_filters: filters, source: b.source,
+      result_count: Number.isInteger(b.count) && b.count >= 0 ? b.count : null,
+    });                                                                                  // errors are ignored on purpose
+  }
   res.json({ ok: true });
 }));
 

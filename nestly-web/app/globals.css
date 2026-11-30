@@ -330,3 +330,20 @@ label.inline { display: inline-flex; gap: 8px; align-items: center; font-weight:
 /* card footer: Compare + highlighted Explore Property */
 .pcard .actions { padding: 0 18px 18px; }
 .pcard .actions .btn { background: var(--green); color: #fff; }
+
+/* voice search */
+.searchwrap { max-width: 680px; margin: 0 auto; }
+.container > .searchwrap { margin: 0 0 20px; }
+.searchwrap .searchbar { margin: 0 !important; max-width: none !important; }
+.sinput { position: relative; flex: 1 1 auto; min-width: 0; }
+.sinput input { width: 100%; padding-right: 54px; }
+.mic { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%; border: 0; background: transparent; color: var(--green); cursor: pointer; display: grid; place-items: center; }
+.mic:hover { background: #f0ede6; }
+.mic.on { background: var(--green); color: #fff; }
+@media (prefers-reduced-motion: no-preference) { .mic.on { animation: micpulse 1.6s ease-in-out infinite; } }
+@keyframes micpulse { 0% { box-shadow: 0 0 0 0 rgba(63,95,87,.45); } 70% { box-shadow: 0 0 0 12px rgba(63,95,87,0); } 100% { box-shadow: 0 0 0 0 rgba(63,95,87,0); } }
+.voice-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 8px 4px 0; }
+.langs { display: inline-flex; border: 1px solid #cfc9bd; border-radius: 999px; overflow: hidden; background: #fff; }
+.langs button { border: 0; background: transparent; font: inherit; font-size: .9rem; padding: 0 14px; min-height: 44px; cursor: pointer; color: var(--ink); }
+.langs button.on { background: var(--green); color: #fff; }
+.hint { text-align: center; margin: -24px 0 24px; display: flex; gap: 12px; justify-content: center; align-items: center; flex-wrap: wrap; }

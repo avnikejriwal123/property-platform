@@ -11,8 +11,8 @@ const CITY_ALIASES = {
   bangalore: "Bengaluru", bengaluru: "Bengaluru", blr: "Bengaluru", bombay: "Mumbai", madras: "Chennai",
   gurgaon: "Gurugram", "new delhi": "Delhi", calcutta: "Kolkata", cochin: "Kochi",
 };
-const STOP = new Set(["in", "at", "near", "for", "a", "an", "the", "of", "with", "to", "and", "home", "homes", "house", "property", "properties", "under", "below", "above", "over", "than", "less", "more", "upto", "up", "around", "budget", "price", "me", "show", "find", "looking", "want", "need", "please", "my", "bhk", "bed", "beds", "bedroom", "bedrooms", "bath", "baths", "bathroom", "bathrooms"]);
-const UNIT = { k: 1e3, thousand: 1e3, lakh: 1e5, lakhs: 1e5, lac: 1e5, lacs: 1e5, l: 1e5, crore: 1e7, crores: 1e7, cr: 1e7, crs: 1e7 };
+const STOP = new Set(["in", "at", "near", "for", "a", "an", "the", "of", "with", "to", "and", "home", "homes", "house", "property", "properties", "under", "below", "above", "over", "than", "less", "more", "upto", "up", "around", "budget", "price", "me", "show", "find", "looking", "want", "need", "please", "my", "mein", "mei", "pe", "tak", "hai", "ka", "ki", "ke", "bhk", "bed", "beds", "bedroom", "bedrooms", "bath", "baths", "bathroom", "bathrooms"]);
+const UNIT = { k: 1e3, hazaar: 1e3, hazar: 1e3, thousand: 1e3, lakh: 1e5, lakhs: 1e5, lac: 1e5, lacs: 1e5, l: 1e5, crore: 1e7, crores: 1e7, cr: 1e7, crs: 1e7 };
 
 // "50k" "1.5 crore" "80 lakh" "₹25,000" "1,60,00,000" -> rupees (or null)
 export function parseMoney(text) {
@@ -29,8 +29,8 @@ export function parseSearch(text, places = []) {
 
   // ---- price ----  number + optional unit, e.g. "50k", "1.5 crore", "80 lakh", "₹25,000"
   const NOT_ROOMS = "(?!\\s*-?\\s*(?:bhk|bed|bath))";
-  const AMT = "₹?\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*(k|thousand|lakhs?|lacs?|l|crores?|crs?|cr)?\\b" + NOT_ROOMS;
-  const AMT_UNIT = "₹?\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*(k|thousand|lakhs?|lacs?|crores?|crs?|cr)\\b";
+  const AMT = "₹?\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*(k|hazaar|hazar|thousand|lakhs?|lacs?|l|crores?|crs?|cr)?\\b" + NOT_ROOMS;
+  const AMT_UNIT = "₹?\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*(k|hazaar|hazar|thousand|lakhs?|lacs?|crores?|crs?|cr)\\b";
   // a plain number without a unit only counts as money when it is 1000 or more ("under 50000")
   const amt = (m) => { const v = parseMoney((m[1] + (m[2] || "")).replace(/,/g, "")); return v && (m[2] || v >= 1000) ? v : null; };
   take(new RegExp(`\\bbetween\\s+${AMT}\\s+(?:and|to|-)\\s+${AMT}`), (m) => {
@@ -51,8 +51,13 @@ export function parseSearch(text, places = []) {
   take(/\b(\d+)\s*-?\s*bath(?:room)?s?\b/, (m) => { f.bathrooms = String(Math.min(parseInt(m[1], 10), 3)); });
 
   // ---- rent or buy ----
-  if (take(/\b(?:for rent|to rent|on rent|rentals?|renting|rent|lease)\b/, () => {})) f.type = "rent";
-  else if (take(/\b(?:for sale|to buy|buying|buy|purchase|for purchase|sale)\b/, () => {})) f.type = "sale";
+  if (take(/\b(?:for rent|to rent|on rent|kiraye pe|kiraye|kiraya|rentals?|renting|rent|lease)\b/, () => {})) f.type = "rent";
+  else if (take(/\b(?:for sale|to buy|buying|buy|khareedna|kharidna|purchase|for purchase|sale)\b/, () => {})) f.type = "sale";
+
+  // ---- sort words ----
+  if (take(/\b(?:sasta|sasti|cheapest|cheap|lowest price)\b/, () => {})) f.sort = "price_asc";
+  else if (take(/\b(?:mehenga|mehnga|most expensive|expensive)\b/, () => {})) f.sort = "price_desc";
+  else if (take(/\b(?:newest|latest)\b/, () => {})) f.sort = "newest";
 
   // ---- furnishing, type, tour ----
   if (take(/\b(?:semi[\s-]?furnished)\b/, () => {})) f.furnishing = "semi_furnished";

@@ -13,7 +13,7 @@ function Search() {
   const heading = b.f.type === "rent" ? "Homes to rent" : b.f.type === "sale" ? "Homes to buy" : "All homes";
   return (
     <div className="container">
-      <SearchBar onSearch={b.search} />
+      <SearchBar onSearch={b.search} thinking={b.thinking} />
       <Browse b={b} heading={heading} />
     </div>
   );
