@@ -63,7 +63,7 @@ export default function PropertyCard({ p, mode = "", photos, index = 0 }) {
             </Link>))}
         </div>
         {imgs.length > 1 && <div className="dots" aria-hidden="true">{imgs.map((_, i) => <i key={i} className={i === slide ? "on" : ""} />)}</div>}
-        {p.is_demo && <span className="demo-label">Demo listing</span>}
+        
       </div>
       <button className={"heart" + (saved ? " on" : "")} onClick={fav} aria-label={saved ? "Remove from favourites" : "Save to favourites"} aria-pressed={saved}>{saved ? "♥" : "♡"}</button>
       <div className="body">

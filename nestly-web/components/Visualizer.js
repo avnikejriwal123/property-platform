@@ -1,7 +1,7 @@
 "use client";
 // "Visualize this home": pick a room photo + a style (+ wall colour or a short wish), get an AI concept with a before/after slider.
 // Sale homes: walls, floors, ceiling, cabinets, furniture and decor can change. Rent homes: only movable things (renter-friendly).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useApp } from "./AppProvider";
 import { api } from "@/lib/api";
@@ -48,18 +48,25 @@ export default function Visualizer({ p, images }) {
   const has = (st) => saved.some((x) => x.room === room && x.style === st && (rent || !colour ? !x.wall_colour : x.wall_colour === colour) && !x.custom_prompt);
   const newest = () => saved.find((x) => x.room === room);
 
-  async function run() {
-    if (!cur) return;
+  const seq = useRef(0);
+  // every pick (room, style, wall colour) starts a render at once; "over" carries the new pick because state updates are not instant
+  async function run(over = {}) {
+    const rm = over.room || room, st = over.style || style, col = over.colour !== undefined ? over.colour : colour;
+    const c0 = rooms.find((r) => r.room === rm);
+    if (!c0) { setMsg({ kind: "err", text: "That room has no photo to redecorate." }); return; }
+    const my = ++seq.current;                       // ignore answers that arrive after a newer click
     setBusy(true); setMsg(null); setRes(null);
     try {
-      const out = await api("POST", "/visualize", { property_id: p.id, room, style, wall_colour: rent ? null : colour || null, custom_prompt: custom.trim() || null });
-      setRes({ url: out.image_url, before: cur.url }); sfx.reveal(); api("GET", `/properties/${p.id}/renders`).then(setSaved).catch(() => {});
+      const out = await api("POST", "/visualize", { property_id: p.id, room: rm, style: st, wall_colour: rent ? null : col || null, custom_prompt: custom.trim() || null });
+      if (my !== seq.current) return;
+      setRes({ url: out.image_url, before: c0.url, cached: !!out.cached }); sfx.reveal(); api("GET", `/properties/${p.id}/renders`).then(setSaved).catch(() => {});
     } catch (e) {
+      if (my !== seq.current) return;
       const b = e.body || {}, fb = b.fallback_url || (newest() && newest().image_url);
       if (e.code === "login") setMsg({ kind: "info", text: "Please log in to use the visualizer." });
-      else if (fb) { setRes({ url: fb, before: cur.url, fallback: true }); setMsg({ kind: "info", text: (e.code === "limit" ? e.message : "Our designer is busy or today's free limit is used up.") + " Here is a design we already made for this room." }); }
+      else if (fb) { setRes({ url: fb, before: c0.url, fallback: true }); setMsg({ kind: "info", text: (e.code === "limit" ? e.message : "Our designer is busy or today's free limit is used up.") + " Here is a design we already made for this room." }); }
       else setMsg({ kind: "err", text: friendlyError(e) });
-    } finally { setBusy(false); }
+    } finally { if (my === seq.current) setBusy(false); }
   }
   async function download() {
     try {
@@ -72,21 +79,21 @@ export default function Visualizer({ p, images }) {
   return (
     <section className="card sec viz" id="visualize">
       <h2>✨ Visualize this home</h2>
-      <p className="muted" style={{ marginTop: -4 }}>See this home in a different style. Takes about 15 seconds.</p>
+      <p className="muted" style={{ marginTop: -4 }}>See this home in a different style. Tap a style or wall colour: ready-made ones show instantly, new ones take about 15 seconds.</p>
       {rent && <p className="msg msg-info">Renting? We only change what you can move in yourself.</p>}
       {!user ? <div className="msg msg-info">Please <Link href="/login">log in</Link> to visualize homes.</div> : <>
         <fieldset className="fp-group"><legend>1. Room</legend>
           <div className="viz-rooms">{rooms.map((r) => (
-            <button key={r.room} type="button" className={"viz-room" + (r.room === room ? " on" : "")} aria-pressed={r.room === room} onClick={() => { setRoom(r.room); setRes(null); setMsg(null); }}>
+            <button key={r.room} type="button" className={"viz-room" + (r.room === room ? " on" : "")} aria-pressed={r.room === room} onClick={() => { setRoom(r.room); run({ room: r.room }); }}>
               <span className="vr-img" style={{ backgroundImage: `url('${r.url}')` }} /><span>{ROOM_LABEL[r.room]}</span></button>))}</div></fieldset>
         <fieldset className="fp-group"><legend>2. Style</legend>
-          <div className="choices">{STYLES.map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={style === k} className={"choice" + (style === k ? " on" : "")} onClick={() => setStyle(k)}><span className="sty" aria-hidden="true"><i style={{ background: STYLE_DOTS[k][0] }} /><i style={{ background: STYLE_DOTS[k][1] }} /></span>{t}{has(k) && <span className="ready" title="Already made: instant"> ⚡</span>}</button>)}</div></fieldset>
+          <div className="choices">{STYLES.map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={style === k} className={"choice" + (style === k ? " on" : "")} onClick={() => { setStyle(k); run({ style: k }); }}><span className="sty" aria-hidden="true"><i style={{ background: STYLE_DOTS[k][0] }} /><i style={{ background: STYLE_DOTS[k][1] }} /></span>{t}{has(k) && <span className="ready" title="Already made: instant"> ⚡</span>}</button>)}</div></fieldset>
         {!rent && <fieldset className="fp-group"><legend>3. Wall colour <span className="muted small">(optional)</span></legend>
-          <div className="swatches">{COLOURS.map(([k, t, hex]) => <button key={k} type="button" className={"swatch" + (colour === k ? " on" : "")} aria-pressed={colour === k} onClick={() => setColour(colour === k ? "" : k)}><span className="sw" style={{ background: hex }} />{t}</button>)}</div></fieldset>}
+          <div className="swatches">{COLOURS.map(([k, t, hex]) => <button key={k} type="button" className={"swatch" + (colour === k ? " on" : "")} aria-pressed={colour === k} onClick={() => { const n = colour === k ? "" : k; setColour(n); run({ colour: n }); }}><span className="sw" style={{ background: hex }} />{t}</button>)}</div></fieldset>}
         <div className="field"><label>{rent ? "3." : "4."} Or type a short wish <span className="muted small">(optional, max 150 characters)</span>
           <input value={custom} maxLength={150} onChange={(e) => setCustom(e.target.value)} placeholder={rent ? "e.g. more plants and warm lamps" : "e.g. teal accent wall and wooden floor"} /></label></div>
-        <button className="btn" onClick={run} disabled={busy}>{busy ? "Redecorating…" : "Visualize"}</button>
-        {busy && <p className="muted" role="status" aria-live="polite">Redecorating… about 15 seconds. You can keep browsing.</p>}
+        <button className="btn" onClick={() => run()} disabled={busy}>{busy ? "Redecorating…" : "Visualize"}</button>
+        {busy && <p className="viz-loading" role="status" aria-live="polite"><span className="viz-spin" aria-hidden="true" /> Redecorating with the {(STYLES.find((x) => x[0] === style) || [])[1]} style{colour && !rent ? " and " + (COLOURS.find((x) => x[0] === colour) || [])[1] + " walls" : ""}… about 15 seconds (instant if we have made it before).</p>}
         {msg && <p className={`msg msg-${msg.kind}`}>{msg.text}</p>}
         {res && <div className="viz-result">
           <BeforeAfter before={res.before} after={res.url} />

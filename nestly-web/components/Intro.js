@@ -8,7 +8,7 @@
 //  - the listing grid is built only once the doors are open (Browse waits for the "aangan:intro-open" event)
 //
 // Modes (set before first paint by the little script in <head>, <html data-intro="...">):
-//   full  = first visit this session: closed doors + a "Step in" nameplate. Tap = full intro WITH sound; no tap in 3 s = opens silently
+//   full  = every visit to the homepage: closed doors + a "Step in" nameplate. Tap "Step in" = full intro WITH sound (the doors wait for the tap)
 //   short = returning visitor, new session: a 0.8 s silent door-open      none = same session / deep link      ?intro=1 forces full
 // prefers-reduced-motion: the intro becomes a 300 ms fade.
 import { useEffect, useRef } from "react";
@@ -36,7 +36,7 @@ export default function Intro() {
 
     const el = root.current, q = (s) => el.querySelector(s), qa = (s) => [...el.querySelectorAll(s)];
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let gs = null, tl = null, loops = [], started = false, ended = false, gate = null, sound = false, dead = false, creak = null, yard = null;
+    let early = false, gs = null, tl = null, loops = [], started = false, ended = false, gate = null, sound = false, dead = false, creak = null, yard = null;
 
     function end() {
       if (ended) return; ended = true;
@@ -115,10 +115,10 @@ export default function Intro() {
       window.__aanganIntro = { tl };                                    // (so the timeline can be inspected / scrubbed in testing)
     }
 
-    function armGate() {              // first visit: no tap in 3 seconds = the doors open on their own, silently
+    function armGate() {              // the doors wait, closed, for the "Step in" tap (browsers only allow sound after a tap). Skip is always there.
       if (started || ended) return;
       gs.to(q(".intro-hint"), { opacity: 1, duration: 0.5 }); el.classList.add("gate"); el.dataset.ready = "1";
-      clearTimeout(gate); gate = setTimeout(() => run(false), 3000);
+      if (early) enter();             // the visitor already tapped while the door was still fading in
     }
     function run(withSound) {
       if (started || ended) return; started = true; sound = withSound; clearTimeout(gate); el.classList.remove("gate");
@@ -126,6 +126,7 @@ export default function Intro() {
       tl.play();
     }
 
+    const watchdog = setTimeout(() => { if (!started && !ended && !el.classList.contains("gate")) fadeOut(300); }, 7000);   // something stalled: show the page rather than a blank screen
     (async () => {
       if (reduce) { el.classList.add("reduce"); fadeOut(300); return; }
       if (mode === "full") preloadSounds();                                   // fetch + decode the sounds while the doors wait
@@ -146,20 +147,22 @@ export default function Intro() {
 
     let lastTap = 0, tapTimer = null;
     const enter = async () => {
-      if (started || ended || !gs || !el.classList.contains("gate")) return;
+      if (started || ended) return;
+      if (!gs || !el.classList.contains("gate")) { early = true; unlockSound(); return; }   // tapped a little early: start as soon as the door is ready
+      early = false;
       await unlockSound();                                                   // the tap unlocks audio (browser rule)
       await Promise.race([soundReady(), new Promise((r) => setTimeout(r, 600))]);
       run(true);
     };
     const knock = async () => {                                              // little easter egg: double-tap the closed door
-      await unlockSound(); clearTimeout(gate); gate = setTimeout(() => run(false), 3000);
+      await unlockSound();
       play("tok", { intro: true, rate: 0.8, gain: 0.9, allowOverlap: true }); play("tok", { intro: true, rate: 0.72, gain: 0.8, delay: 0.24, allowOverlap: true });
       gs && gs.fromTo(q(".doorwrap"), { x: 0 }, { x: 3, duration: 0.05, yoyo: true, repeat: 3, ease: "sine.inOut", clearProps: "x" });
     };
     const onDown = (e) => {
       if (e.target.closest(".intro-skip") || e.target.closest(".plate")) return;
       if (started) { skip(); return; }
-      if (!el.classList.contains("gate")) return;
+      if (ended) return;
       const now = Date.now();
       if (now - lastTap < 320) { clearTimeout(tapTimer); lastTap = 0; knock(); }
       else { lastTap = now; clearTimeout(tapTimer); tapTimer = setTimeout(enter, 320); }
@@ -170,7 +173,7 @@ export default function Intro() {
     };
     el.addEventListener("pointerdown", onDown); window.addEventListener("keydown", onKey);
     el.__enter = enter; el.__skip = skip;
-    return () => { dead = true; el.removeEventListener("pointerdown", onDown); window.removeEventListener("keydown", onKey); clearTimeout(gate); clearTimeout(tapTimer); };
+    return () => { dead = true; el.removeEventListener("pointerdown", onDown); window.removeEventListener("keydown", onKey); clearTimeout(gate); clearTimeout(tapTimer); clearTimeout(watchdog); };
   }, []);
 
   const name = typeof window !== "undefined" ? (() => { try { return localStorage.getItem("aangan_name") || ""; } catch { return ""; } })() : "";
@@ -193,7 +196,7 @@ export default function Intro() {
           <b>Aangan</b><span suppressHydrationWarning>{name ? `Welcome back, ${name}` : "Step in before you move in"}</span><em>Step in</em><i className="glint" />
           <svg className="diya" viewBox="0 0 40 40" aria-hidden="true"><path className="flame" d="M20 6c4 6 6 9 6 12a6 6 0 0 1-12 0c0-3 2-6 6-12z" fill="#FFB02E" /><path d="M8 26h24c0 6-5 9-12 9S8 32 8 26z" fill="#9A4A2B" /></svg>
         </button>
-        <p className="intro-hint" aria-hidden="true">Tap to enter</p>
+        <p className="intro-hint" aria-hidden="true">Tap “Step in” to open the doors</p>
       </div>
       <button className="intro-skip" onClick={(e) => { e.stopPropagation(); root.current.__skip && root.current.__skip(); }}>Skip</button>
     </div>

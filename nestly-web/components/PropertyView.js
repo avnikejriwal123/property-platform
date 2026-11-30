@@ -84,7 +84,7 @@ export default function PropertyView({ id }) {
       </>}
       <div className="detail-head late" style={{ "--j": 0 }}><h1>{p.title}</h1>
         <div className="tags"><span className="tag">{offerLabel(p)}</span>{p.verification_status && <VerifyBadge p={p} />}<span className="tag tag-av">{availText(p)}</span>
-          {p.is_demo && <span className="tag tag-demo">Demo listing</span>}</div>
+          </div>
         {p.featured_rank != null && <p><a className="btn btn-ghost" href="#visualize" onClick={(e) => { e.preventDefault(); go("visualize", true); }}>✨ Visualize this home</a></p>}
         {features.tours && p.has_tour && <p><a className="btn" href="#tour" onClick={(e) => { e.preventDefault(); sfx.stepIn(); const h = stepIn(e.currentTarget, photos[0], () => { go("tour", true); setTimeout(() => h.dismiss(), 150); }); }}>Step in</a> <span className="small muted">Take the virtual tour</span></p>}
         <p className="muted">📍 {loc}</p></div>

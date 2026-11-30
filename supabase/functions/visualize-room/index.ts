@@ -13,23 +13,26 @@ const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { sta
 
 const ROOMS = ["living", "bedroom", "kitchen"];
 const STYLES: Record<string, string> = {
-  premium: "premium and elegant, high-end furniture, rich textures, tasteful layered lighting",
-  minimal: "minimal, clean lines, a few well-chosen pieces of furniture, neutral palette, uncluttered",
-  boho: "bohemian, layered rugs, rattan and cane furniture, macrame, many plants, warm earthy textiles",
-  traditional_indian: "traditional Indian, carved teak wood furniture, brass accents, handloom textiles, rich warm colours",
-  scandinavian: "Scandinavian, light wood, white and soft grey, cosy wool throws, simple functional furniture",
-  modern_luxury: "modern luxury, marble accents, statement lighting, velvet and glossy finishes, designer furniture",
+  premium: "MODERN LUXURY premium interior: polished white and grey marble surfaces, a sleek low-profile sofa in neutral beige and greige, a minimal glass and brushed-brass coffee table, warm recessed cove lighting and a designer pendant lamp, soft neutral tones, clean contemporary lines. Contemporary and sophisticated, NOT traditional, no carved wood, no ornate brass, no heavy patterned fabrics",
+  minimal: "MINIMALIST interior: very few pieces, a simple low sofa or bed in off-white, one slim light-wood table, bare uncluttered surfaces, plenty of empty floor, a palette of white, cream and pale grey, soft diffuse light, one small green plant. Calm, airy and sparse",
+  boho: "BOHEMIAN interior: layered jute and kilim rugs, rattan and cane furniture, macrame wall hangings, many leafy plants in woven baskets, patterned cushions in terracotta, mustard and olive, warm earthy textiles, string or woven pendant lights",
+  traditional_indian: "TRADITIONAL INDIAN interior: carved teak and rosewood furniture, a jhoola-style wooden seat or divan with bolsters, polished brass lamps and urli bowls, handloom textiles and ikat or block-print cushions in deep red, mustard and indigo, a woven dhurrie rug, warm amber lighting",
+  scandinavian: "SCANDINAVIAN interior: pale oak and birch furniture, white and soft grey palette, chunky wool throws and sheepskin, simple functional furniture with slim legs, a round white pendant lamp, a few green plants, bright and cosy hygge feel",
+  modern_luxury: "OPULENT MODERN LUXURY interior: deep emerald or navy velvet furniture, black marble with gold veining, gold metal accents, a large statement chandelier, glossy lacquer finishes, mirrored details, dramatic warm lighting, designer pieces",
 };
-const COLOURS: Record<string, string> = { warm_white: "warm white", sage_green: "soft sage green", terracotta: "terracotta", powder_blue: "powder blue", dusty_pink: "dusty pink", charcoal: "deep charcoal grey" };
+const COLOURS: Record<string, string> = {
+  warm_white: "warm white (hex #F3ECE0)", sage_green: "soft sage green (hex #A9BFA3)", terracotta: "terracotta orange-brown (hex #C2714F)",
+  powder_blue: "powder blue (hex #B8CFE0)", dusty_pink: "dusty pink (hex #D9AEB0)", charcoal: "deep charcoal grey (hex #3B3F42)",
+};
 
 function buildPrompt(mode: string, style: string, colour: string | null, custom: string | null) {
-  const keep = "Keep the room's exact layout, camera angle, windows, doors and proportions.";
+  const keep = "IMPORTANT: this is the same room. Keep the exact room layout, camera angle, perspective, window and door positions and sizes, ceiling height and room proportions identical to the photo. Do not add or remove windows or doors.";
   const rules = mode === "rent"
-    ? "Renter-friendly: ONLY change movable items: furniture, rugs, curtains, plants, lighting and decor. Keep the walls, floor, ceiling, built-in cabinets and fixtures exactly as in the photo."
-    : "You may change the walls, flooring, ceiling, kitchen cabinets, furniture and decor.";
-  const paint = mode === "sale" && colour ? ` Paint the walls ${COLOURS[colour]}.` : "";
+    ? "Renter-friendly: ONLY change movable items (furniture, rugs, curtains, plants, lamps, decor). Keep the walls, wall colour, floor, ceiling and built-in fixtures exactly as in the photo."
+    : "Keep the original floor and ceiling. Keep the walls where they are.";
+  const paint = mode === "sale" && colour ? ` Repaint ALL visible walls in exactly ${COLOURS[colour]}: a flat, even, clearly visible wall colour that matches this colour precisely.` : (mode === "sale" ? " Keep the original wall colour." : "");
   const wish = custom ? ` Extra wish from the home buyer: "${custom}".${mode === "rent" ? " Ignore any part of this wish that would change walls or floors." : ""}` : "";
-  return `Photorealistic interior photograph of this same room, redecorated in a ${STYLES[style]} style. ${keep} ${rules}${paint}${wish} Bright natural daylight, realistic materials, an Indian home, no people, no text, no watermark.`;
+  return `Photorealistic interior photograph of this same room, redecorated in this style: ${STYLES[style]}. ${keep} ${rules}${paint}${wish} Bright natural daylight, realistic materials and shadows, an Indian home, no people, no text, no watermark.`;
 }
 
 // width/height of a JPEG (to give the AI a matching output shape)

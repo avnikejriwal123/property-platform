@@ -14,13 +14,14 @@ const jobs = [];
 const redo = process.argv.includes("--redo") ? process.argv[process.argv.indexOf("--redo") + 1] : null;
 for (const p of props) {
   const sale = p.listing_type !== "rent";
-  for (const st of ["premium", "minimal", "traditional_indian"]) jobs.push({ p, room: "living", style: st, colour: null });
-  if (sale) jobs.push({ p, room: "living", style: "premium", colour: "sage_green" });
+  for (const st of ["premium", "minimal", "boho", "traditional_indian", "scandinavian", "modern_luxury"]) jobs.push({ p, room: "living", style: st, colour: null });
+  if (sale) for (const c of ["warm_white", "sage_green", "terracotta", "powder_blue", "dusty_pink", "charcoal"]) jobs.push({ p, room: "living", style: "premium", colour: c });
 }
+const FORCE = process.argv.includes("--force-all");   // remake even if one exists (after a prompt change)
 const todo = redo ? jobs.filter((j) => `${j.p.id.slice(-3)}:${j.room}:${j.style}:${j.colour || "none"}` === redo) : jobs;
 const out = [];
 for (const j of todo) {
-  const body = { property_id: j.p.id, room: j.room, style: j.style, wall_colour: j.colour, force: !!redo };
+  const body = { property_id: j.p.id, room: j.room, style: j.style, wall_colour: j.colour, force: !!redo || FORCE };
   let res = null;
   for (let attempt = 0; attempt < 2 && !(res && res.image_url); attempt++) {
     try { res = await (await fetch(`${URL_}/functions/v1/visualize-room`, { method: "POST", headers: { ...H, "content-type": "application/json", "x-pregen-key": PRE }, body: JSON.stringify(body), signal: AbortSignal.timeout(130000) })).json(); }
