@@ -15,7 +15,7 @@ import { inr, priceText, offerLabel, TYPE_LABEL, FURN_LABEL, availText, configTe
 export default function PropertyView({ id }) {
   const { user, ready, features, savedIds, toggleSaved, compare, toggleCompare, toast, requireLogin } = useApp();
   const [res, setRes] = useState(undefined), [images, setImages] = useState([]), [err, setErr] = useState(null);
-  const [mainImg, setMainImg] = useState(0), [modal, setModal] = useState(null), [pubMsg, setPubMsg] = useState(null), [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState("overview"), [mainImg, setMainImg] = useState(0), [modal, setModal] = useState(null), [pubMsg, setPubMsg] = useState(null), [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     setErr(null);
@@ -29,6 +29,7 @@ export default function PropertyView({ id }) {
     } catch (e) { setErr(friendlyError(e)); }
   }, [id]);
   useEffect(() => { if (ready) load(); }, [ready, user, load]);
+  useEffect(() => { const h = (window.location.hash || "").replace("#", ""); if (["overview", "features", "location", "plan", "tour", "video"].includes(h)) setTab(h); }, []);   // e.g. /property/1#tour
 
   if (err) return <div className="container"><Msg kind="err" text={"Couldn't load this property: " + err} onRetry={load} /></div>;
   if (res === undefined) return <div className="container"><Spinner /></div>;
@@ -41,6 +42,12 @@ export default function PropertyView({ id }) {
   const parking = p.parking_spots == null ? <Val v={null} /> : p.parking_spots === 0 ? "No parking" : `${p.parking_spots} spot${p.parking_spots > 1 ? "s" : ""}`;
   const video = youtubeLink(p.video_url);
   const loc = p.address || [p.locality, p.city].filter(Boolean).join(", ");
+  const tabs = [["overview", "Overview"], ["features", "Features"], ["location", "Location"], ["plan", "Floor plan"], ["tour", features.tours && p.has_tour ? "🧭 Virtual tour" : "360° tour"], ...(video ? [["video", "Video"]] : [])];
+  function go(k, scroll) {
+    setTab(k);
+    try { window.history.replaceState(null, "", "#" + k); } catch {}
+    if (scroll) setTimeout(() => { const el = document.getElementById("prop-tabs"); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 70, behavior: "smooth" }); }, 30);
+  }
   const Fact = ({ k, children }) => <div><dt>{k}</dt><dd>{children}</dd></div>;
 
   async function togglePublish() {
@@ -71,7 +78,7 @@ export default function PropertyView({ id }) {
       <div className="detail-head"><h1>{p.title}</h1>
         <div className="tags"><span className="tag">{offerLabel(p)}</span>{p.verification_status && <VerifyBadge p={p} />}<span className="tag tag-av">{availText(p)}</span>
           {p.is_demo && <span className="tag tag-demo">Demo listing</span>}</div>
-        {features.tours && p.has_tour && <p><a className="btn btn-gold" href="#tour" onClick={(e) => { e.preventDefault(); document.getElementById("tour").scrollIntoView({ behavior: "smooth" }); }}>🧭 Take virtual tour</a></p>}
+        {features.tours && p.has_tour && <p><a className="btn btn-gold" href="#tour" onClick={(e) => { e.preventDefault(); go("tour", true); }}>🧭 Take virtual tour</a></p>}
         <p className="muted">📍 {loc}</p></div>
       <div className="gallery">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -80,13 +87,13 @@ export default function PropertyView({ id }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img key={i} src={u} className={i === mainImg ? "sel" : ""} alt={`Photo ${i + 1}`} onClick={() => setMainImg(i)} />
         ))}</div>
-        {photos.some(isPixabay) && <PixabayCredit />}
+        {photos.some(isPixabay) ? <PixabayCredit /> : p.is_demo && <p className="small muted credit">Photos are illustrative and may include artist renderings.</p>}
       </div>
       <div className="detail-cols"><div>
-        {features.tours && p.has_tour
-          ? <section className="card sec" id="tour"><h2>🧭 Virtual tour</h2><VirtualTour propertyId={p.id} photos={photos} /><PixabayCredit /></section>
-          : <section className="card sec"><h2>🧭 360° virtual tour</h2><Tour propertyId={p.id} /></section>}
-        <section className="card sec"><h2>Property overview</h2>
+        <div className="ptabs" role="tablist" aria-label="Property sections" id="prop-tabs">
+          {tabs.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={"ptab" + (tab === k ? " on" : "")} onClick={() => go(k)}>{label}</button>)}
+        </div>
+        {tab === "overview" && <section className="card sec"><h2>Property overview</h2>
           <div className="price-big">{priceText(p)}</div>{p.sale_price != null && <div className="muted">Also available to buy: <strong>{inr(p.sale_price)}</strong></div>}
           <dl className="facts-grid" style={{ marginTop: 14 }}>
             <Fact k="Listing">{offerLabel(p)}</Fact>
@@ -101,12 +108,16 @@ export default function PropertyView({ id }) {
             <Fact k="Security deposit">{p.security_deposit != null ? inr(p.security_deposit) : <Val v={null} />}</Fact>
             <Fact k="Maintenance">{p.maintenance_monthly != null ? inr(p.maintenance_monthly) + "/month" : <Val v={null} />}</Fact>
             <Fact k="Verification">{p.verification_status ? <VerifyBadge p={p} /> : <Val v={null} />}</Fact><Fact k="Listed by"><Val v={p.owner_name} /></Fact>
-          </dl></section>
-        <section className="card sec"><h2>Features &amp; selling points</h2><Features p={p} /></section>
-        <section className="card sec"><h2>Location</h2><LocationBlock p={p} /></section>
-        <section className="card sec"><h2>Description</h2><p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{p.description || <span className="np muted">Not provided</span>}</p></section>
-        <section className="card sec"><h2>Floor plan &amp; layout</h2><FloorPlan p={p} /></section>
-        {video && <section className="card sec"><h2>Video</h2><a href={video} target="_blank" rel="noopener noreferrer">Watch the property video ↗</a></section>}
+          </dl>
+          <h3 style={{ marginTop: 18 }}>About this property</h3>
+          <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{p.description || <span className="np muted">Not provided</span>}</p></section>}
+        {tab === "features" && <section className="card sec"><h2>Features &amp; selling points</h2><Features p={p} /></section>}
+        {tab === "location" && <section className="card sec"><h2>Location</h2><LocationBlock p={p} /></section>}
+        {tab === "plan" && <section className="card sec"><h2>Floor plan &amp; layout</h2><FloorPlan p={p} /></section>}
+        {tab === "tour" && (features.tours && p.has_tour
+          ? <section className="card sec" id="tour"><h2>🧭 Virtual tour</h2><VirtualTour propertyId={p.id} photos={photos} />{photos.some(isPixabay) && <PixabayCredit />}</section>
+          : <section className="card sec"><h2>🧭 360° virtual tour</h2><Tour propertyId={p.id} /></section>)}
+        {tab === "video" && video && <section className="card sec"><h2>Video</h2><a href={video} target="_blank" rel="noopener noreferrer">Watch the property video ↗</a></section>}
       </div>
         {!isMine && <div className="action-col card">
           <button className={"btn" + (savedIds.has(p.id) ? "" : " btn-ghost")} onClick={fav}>{savedIds.has(p.id) ? "♥ Saved" : "♡ Favourite"}</button>

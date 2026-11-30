@@ -19,6 +19,11 @@ const FEATURE_INFO = {
   gated_community: ["🚪", "Gated community", "Controlled entry for residents"], pet_friendly: ["🐾", "Pet-friendly", "Pets are welcome"],
   vastu_compliant: ["🧭", "Vastu compliant", "Layout follows vastu guidelines"], quiet_street: ["🤫", "Quiet street", "Low traffic surroundings"],
   green_surroundings: ["🌿", "Green surroundings", "Trees and open space nearby"], city_views: ["🏙️", "City views", "Open views from the home"],
+  sea_view: ["🌊", "Sea views", "Open views of the Arabian Sea"], high_ceilings: ["⬆️", "High ceilings", "Tall rooms that feel airy"],
+  heritage_building: ["🏛️", "Art-deco heritage building", "1930s building with original detailing"], private_pool: ["🏊", "Private pool", "A pool just for this home"],
+  private_terrace: ["🌇", "Private roof terrace", "Rooftop terrace with a lawn and seating"], traditional_design: ["🏡", "Traditional design", "Tiled roof, pillared veranda and carved wood"],
+  oonjal: ["🪑", "Traditional oonjal", "Wooden swing in the living room"], home_office: ["💻", "Work-from-home nook", "Desk space set up for remote work"],
+  farm_land: ["🌾", "1 acre of private land", "Open lawns and gardens around the house"],
 };
 export const featureName = (k) => (FEATURE_INFO[k] || [0, k])[1];
 
@@ -190,7 +195,9 @@ export function LocationBlock({ p }) {
           <div className="nb-group" key={g.t}><h4>{NEARBY_META[g.t][0]} {NEARBY_META[g.t][1]}</h4>
             <ul>{g.items.map((n, i) => <li key={i}><span>{n.name}</span><span className="muted">{n.km} km</span></li>)}</ul></div>
         )) : <p className="np muted">Nearby places not provided.</p>}
-        {groups.length > 0 && <p className="small muted">Demonstration data: place names and distances are approximate samples.</p>}
+        {groups.length > 0 && (list.some((n) => n.real)
+          ? <p className="small muted">Place names are real landmarks. Distances are approximate straight-line distances from the locality centre, not road distances.</p>
+          : <p className="small muted">Demonstration data: place names and distances are approximate samples.</p>)}
       </div>
     </div>
   );

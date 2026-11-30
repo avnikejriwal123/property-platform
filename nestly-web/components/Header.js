@@ -29,7 +29,7 @@ export default function Header() {
         {link("/favourites", "♥ Favourites")}
         {link("/compare", "Compare ", mounted && compare.length > 0 && <span className="pill">{compare.length}</span>)}
         {link("/visits", "My visits")}
-        <Link href="/seller" className={"seller-link" + (pathname.startsWith("/seller") ? " active" : "")}>Seller side</Link>
+        <Link href="/seller" className={"seller-link" + (pathname.startsWith("/seller") ? " active" : "")}>List property</Link>
       </nav>
       <div className="auth-box">
         {user

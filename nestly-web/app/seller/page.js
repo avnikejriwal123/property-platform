@@ -12,7 +12,7 @@ import { api } from "@/lib/api";
 import { priceText, fmtDateTime, friendlyError, PLACEHOLDER } from "@/lib/format";
 
 export default function SellerPage() {
-  return <RequireLogin msg="Log in to use the seller side."><Suspense fallback={<div className="container"><Spinner /></div>}><Seller /></Suspense></RequireLogin>;
+  return <RequireLogin msg="Log in to list and manage your properties."><Suspense fallback={<div className="container"><Spinner /></div>}><Seller /></Suspense></RequireLogin>;
 }
 
 function Seller() {
@@ -31,7 +31,7 @@ function Seller() {
         setBusy(true);
         try { setOwner(await api("POST", "/me/owner")); } catch (e) { setErr(friendlyError(e)); }
         setBusy(false);
-      }}>Switch to the seller side</button></div></div>
+      }}>Start listing properties</button></div></div>
   );
   return (
     <div className="container">

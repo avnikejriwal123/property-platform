@@ -6,5 +6,5 @@ import PropertyView from "@/components/PropertyView";
 
 export default function PreviewPage() {
   const { id } = useParams();
-  return <RequireLogin msg="Log in to use the seller side."><PropertyView id={id} /></RequireLogin>;
+  return <RequireLogin msg="Log in to list and manage your properties."><PropertyView id={id} /></RequireLogin>;
 }
