@@ -75,15 +75,12 @@ export default function Browse({ b, heading }) {
   useEffect(load, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const chips = chipList(f);
-  const place = f.locality ? [f.locality, f.city].filter(Boolean).join(", ") : f.city;
-  const line = rows ? `${rows.length} ${rows.length === 1 ? "home" : "homes"}${f.type ? (f.type === "rent" ? " for rent" : " for sale") : ""}${place ? " in " + place : ""}` : "";
 
   return (
     <section className="browse" id="homes" aria-labelledby="homes-h">
       <div className="browse-head">
         <div>
           <h2 id="homes-h">{heading || "Homes"}</h2>
-          <p className="results-line" aria-live="polite">{err ? "" : rows ? line : "Finding homes…"}</p>
         </div>
         <div className="browse-tools">
           <button ref={btn} className="btn btn-ghost" onClick={() => setOpen(true)} aria-haspopup="dialog">Filters{chips.length > 0 && <span className="count">{chips.length}</span>}</button>

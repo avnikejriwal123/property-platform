@@ -326,3 +326,7 @@ label.inline { display: inline-flex; gap: 8px; align-items: center; font-weight:
 .foot-bottom { margin-top: 12px; padding-top: 0; border: 0; }
 .site-footer .btn-ghost { color: var(--green); border-color: #cfc9bd; }
 @media (max-width: 620px) { .site-header { padding: 8px 12px; } .browse-head { align-items: stretch; } .searchbar { flex-wrap: wrap; } .searchbar .btn { width: 100%; } }
+
+/* card footer: Compare + highlighted Explore Property */
+.pcard .actions { padding: 0 18px 18px; }
+.pcard .actions .btn { background: var(--green); color: #fff; }

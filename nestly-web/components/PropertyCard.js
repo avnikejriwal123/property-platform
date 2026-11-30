@@ -20,7 +20,7 @@ function PriceLine({ p, mode }) {
 const placeText = (p) => [p.locality, p.city].filter(Boolean).join(", ");
 
 export default function PropertyCard({ p, mode = "" }) {
-  const { savedIds, toggleSaved, toast, requireLogin } = useApp();
+  const { savedIds, toggleSaved, compare, toggleCompare, toast, requireLogin } = useApp();
   const saved = savedIds.has(p.id);
   async function fav() {
     if (!requireLogin("Log in to save favourites.")) return;
@@ -40,6 +40,12 @@ export default function PropertyCard({ p, mode = "" }) {
         <div className="facts">{placeText(p)}</div>
         <div className="facts">{bedsBaths(p)}</div>
         {badges.length > 0 && <div className="tags">{badges.map((b) => <span key={b} className="tag">{b}</span>)}</div>}
+      </div>
+      <div className="actions">
+        <label className="check" style={{ margin: 0 }}>
+          <input type="checkbox" checked={compare.includes(p.id)} onChange={() => { const r = toggleCompare(p.id); if (r !== null) toast(r ? "Added to compare" : "Removed from compare"); }} /> Compare
+        </label>
+        <Link className="btn btn-small" href={`/property/${p.id}`}>Explore Property</Link>
       </div>
     </article>
   );
