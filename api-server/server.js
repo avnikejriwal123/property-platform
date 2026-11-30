@@ -1,4 +1,4 @@
-// Nestly Node.js server (Express).
+// Aangan Node.js server (Express).
 //  - serves the website from ../byop-app
 //  - /api/*  : every data request the website makes (listings, favourites, enquiries, visits, seller tools)
 // Supabase stays the database, login and file storage. This server talks to it with the
@@ -58,4 +58,4 @@ app.use(express.static(siteDir, {
   },
 }));
 
-app.listen(PORT, () => console.log(`Nestly running at http://localhost:${PORT}`));
+app.listen(PORT, () => console.log(`Aangan running at http://localhost:${PORT}`));

@@ -1,4 +1,4 @@
-# Nestly API server (Node.js + Express)
+# Aangan API server (Node.js + Express)
 
 This server does two jobs:
 1. It serves the website (the files in `../byop-app`).

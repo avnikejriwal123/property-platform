@@ -1,4 +1,4 @@
-# Nestly — V0 property marketplace (PWA)
+# Aangan — V0 property marketplace (PWA)
 
 Plain HTML + CSS + JavaScript + supabase-js. **No build step.** The backend is Supabase (see `../supabase/migrations`).
 

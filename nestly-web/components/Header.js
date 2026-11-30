@@ -22,19 +22,19 @@ export default function Header() {
   }
   return (
     <header className="site-header">
-      <Link className="brand" href="/">🏠 <span>Nestly</span></Link>
+      <Link className="brand" href="/">Aangan</Link>
       <nav className="nav">
         {link("/search?type=sale", "Buy")}
         {link("/search?type=rent", "Rent")}
-        {link("/favourites", "♥ Favourites")}
+        {link("/favourites", "Favourites")}
         {link("/compare", "Compare ", mounted && compare.length > 0 && <span className="pill">{compare.length}</span>)}
         {link("/visits", "My visits")}
         <Link href="/seller" className={"seller-link" + (pathname.startsWith("/seller") ? " active" : "")}>List property</Link>
       </nav>
       <div className="auth-box">
         {user
-          ? <><Link href="/account" style={{ color: "#fff" }}>{defaultName(user)}</Link><button className="btn btn-small btn-ghost" onClick={logout}>Log out</button></>
-          : <Link className="btn btn-small btn-gold" href="/login">Log in / Sign up</Link>}
+          ? <><Link href="/account" className="acct">{defaultName(user)}</Link><button className="btn btn-small btn-ghost" onClick={logout}>Log out</button></>
+          : <Link className="btn btn-small" href="/login">Log in / Sign up</Link>}
       </div>
     </header>
   );

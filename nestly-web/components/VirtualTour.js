@@ -11,7 +11,7 @@ import { Msg } from "./ui";
 const VFOV = 70;                                  // assumed vertical field of view of a room photo, in degrees
 const deg = (r) => (r * 180) / Math.PI;
 const rad = (d) => (d * Math.PI) / 180;
-export const isPixabay = (u) => /\/property-images\/demo\//.test(String(u || ""));
+export const isPixabay = (u) => /\/property-images\/demo\//.test(String(u || "")) && !/\/demo\/fillers\//.test(String(u || ""));   // fillers are our own photos
 export function PixabayCredit() {
   return <p className="small muted" style={{ marginTop: 6 }}>Images from <a href="https://pixabay.com" target="_blank" rel="noopener noreferrer">Pixabay</a>.</p>;
 }

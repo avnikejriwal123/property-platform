@@ -101,7 +101,7 @@ export default function PropertyView({ id }) {
             <Fact k="Property type"><Val v={TYPE_LABEL[p.property_type]} /></Fact><Fact k="Configuration"><Val v={configText(p)} /></Fact>
             <Fact k="Built-up area">{num(p.area_sqft, " sq ft")}</Fact><Fact k="Carpet area">{num(p.carpet_area_sqft, " sq ft")}</Fact>
             <Fact k="Bedrooms"><Val v={p.bedrooms} /></Fact><Fact k="Bathrooms"><Val v={p.bathrooms} /></Fact>
-            <Fact k="Balcony">{(p.amenities || []).includes("balcony") ? "Yes" : "No"}</Fact>
+            <Fact k="Balcony">{(p.amenities || []).length ? ((p.amenities || []).includes("balcony") ? "Yes" : "No") : <Val v={null} />}</Fact>
             <Fact k="Floor number"><Val v={p.floor_number} /></Fact><Fact k="Total floors"><Val v={p.total_floors} /></Fact>
             <Fact k="Property age"><Val v={p.property_age_years} suffix=" years" /></Fact><Fact k="Furnishing"><Val v={FURN_LABEL[p.furnishing]} /></Fact>
             <Fact k="Parking">{parking}</Fact><Fact k="Availability">{availText(p)}</Fact>

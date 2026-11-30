@@ -41,6 +41,8 @@ r.get("/properties", handle(async (req, res) => {
   const propType = f.property_type || kw.type;
   if (propType) q = q.eq("property_type", propType);
   if (f.category && feat.stage1) q = q.eq("category", f.category);
+  if (f.city) { const c = clean(f.city); if (c) q = q.ilike("city", `%${c}%`); }
+  if (f.locality) { const l = clean(f.locality); if (l) q = q.ilike("locality", `%${l}%`); }
   if (f.location) { const l = clean(f.location); if (l) q = q.or(`city.ilike.%${l}%,locality.ilike.%${l}%`); }
   const lo = numOrNull(f.price_min), hi = numOrNull(f.price_max);
   if (mode === "sale" && feat.stage1 && (lo !== null || hi !== null)) {
@@ -62,7 +64,21 @@ r.get("/properties", handle(async (req, res) => {
   else if (f.sort === "price_desc") rows.sort((a, b) => effectivePrice(b, mode) - effectivePrice(a, mode));
   else if (f.sort === "popular") rows.sort((a, b) => (b.view_count || 0) - (a.view_count || 0));
   else if (f.sort === "area_desc") rows.sort((a, b) => Number(b.area_sqft || 0) - Number(a.area_sqft || 0));
-  res.json(rows);                                                                        // "newest" = already newest first
+  else if (f.sort !== "newest") {
+    // Recommended (the default): featured listings first (rank 1, 2, 3...), then the rest newest first.
+    // Array.sort is stable, so the "newest first" order is kept inside each group.
+    const rank = (p) => (p.featured_rank == null ? 1e6 : Number(p.featured_rank));
+    rows.sort((a, b) => rank(a) - rank(b));
+  }
+  res.json(rows);
+}));
+
+// GET /api/places -> [{ city, locality }] for the search bar and the Filters panel (published homes only)
+r.get("/places", handle(async (req, res) => {
+  const rows = check(await req.sb.from("properties_feed").select("city, locality").limit(500)) || [];
+  const seen = new Set(), out = [];
+  rows.forEach((x) => { const k = x.city + "|" + (x.locality || ""); if (x.city && !seen.has(k)) { seen.add(k); out.push({ city: x.city, locality: x.locality || null }); } });
+  res.json(out);
 }));
 
 // GET /api/properties/by-ids?ids=a,b,c   (favourites + compare)

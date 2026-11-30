@@ -1,4 +1,4 @@
-// Next.js settings for the Nestly website.
+// Next.js settings for the Aangan website.
 //
 // 1. The Supabase URL + PUBLISHABLE key are read from ONE place: byop-app/js/config.js
 //    (or from env vars NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_KEY when deploying).

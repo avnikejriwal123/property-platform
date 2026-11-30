@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useApp } from "./AppProvider";
-import { inr, priceText, offerLabel, TYPE_LABEL, FURN_LABEL, availText, bedsBaths, shortDesc, locationText, friendlyError, PLACEHOLDER } from "@/lib/format";
+import { inr, priceText, bedsBaths, friendlyError, PLACEHOLDER } from "@/lib/format";
 
 export function VerifyBadge({ p }) {
   const m = { verified: ["✓ Verified", "vb-ok"], pending: ["⏳ Verification pending", "vb-wait"], under_review: ["🔍 Under review", "vb-wait"], rejected: ["Not verified", "vb-no"], not_submitted: ["Not yet verified", "vb-no"] };
@@ -15,40 +15,31 @@ function PriceLine({ p, mode }) {
   return <><div className="price">{priceText(p)}</div>{p.sale_price != null && mode !== "sale" && <div className="small muted">or {inr(p.sale_price)} to buy</div>}</>;
 }
 
+// A calm card: photo, title, locality + city, price, beds/baths/area, and at most 2 badges.
+// Everything else (type, furnishing, availability, description...) lives on the detail page.
+const placeText = (p) => [p.locality, p.city].filter(Boolean).join(", ");
+
 export default function PropertyCard({ p, mode = "" }) {
-  const { savedIds, toggleSaved, compare, toggleCompare, toast, requireLogin } = useApp();
+  const { savedIds, toggleSaved, toast, requireLogin } = useApp();
   const saved = savedIds.has(p.id);
   async function fav() {
     if (!requireLogin("Log in to save favourites.")) return;
     try { const on = await toggleSaved(p.id); toast(on ? "Saved to favourites" : "Removed from favourites"); }
     catch (e) { toast(friendlyError(e), true); }
   }
+  const badges = [p.has_tour && "Virtual tour", p.verification_status === "verified" && "Verified owner"].filter(Boolean).slice(0, 2);
   return (
     <article className="pcard">
       <Link href={`/property/${p.id}`} className="img" style={{ backgroundImage: `url('${p.cover_image_url || PLACEHOLDER}')` }} aria-label={`Open ${p.title}`}>
-        <span className="offer">{offerLabel(p)}</span>
+        {p.is_demo && <span className="demo-label">Demo listing</span>}
       </Link>
       <button className={"heart" + (saved ? " on" : "")} onClick={fav} aria-label={saved ? "Remove from favourites" : "Save to favourites"}>{saved ? "♥" : "♡"}</button>
       <div className="body">
         <PriceLine p={p} mode={mode} />
         <h3><Link className="title" href={`/property/${p.id}`}>{p.title}</Link></h3>
-        <div className="facts">📍 {locationText(p)}</div>
+        <div className="facts">{placeText(p)}</div>
         <div className="facts">{bedsBaths(p)}</div>
-        <div className="tags">
-          <span className="tag">{TYPE_LABEL[p.property_type] || p.property_type}</span>
-          {p.furnishing && <span className="tag">{FURN_LABEL[p.furnishing]}</span>}
-          <span className="tag tag-av">{availText(p)}</span>
-          {p.verification_status && <VerifyBadge p={p} />}
-          {p.has_tour && <span className="tag tag-tour">🧭 Virtual tour</span>}
-          {p.is_demo && <span className="tag tag-demo">Demo listing</span>}
-        </div>
-        <p className="small muted sd">{shortDesc(p)}</p>
-      </div>
-      <div className="actions">
-        <label className="small" style={{ margin: 0, fontWeight: 500 }}>
-          <input type="checkbox" checked={compare.includes(p.id)} onChange={() => toggleCompare(p.id)} /> Compare
-        </label>
-        <Link className="btn btn-small" href={`/property/${p.id}`}>Explore Property</Link>
+        {badges.length > 0 && <div className="tags">{badges.map((b) => <span key={b} className="tag">{b}</span>)}</div>}
       </div>
     </article>
   );
@@ -57,4 +48,11 @@ export default function PropertyCard({ p, mode = "" }) {
 export function CardList({ rows, mode, empty = "Nothing here yet." }) {
   if (!rows.length) return <div className="empty">{empty}</div>;
   return <div className="cards">{rows.map((p) => <PropertyCard key={p.id} p={p} mode={mode} />)}</div>;
+}
+
+// Grey placeholder cards shown while homes load
+export function SkeletonCards({ n = 6 }) {
+  return <div className="cards" aria-busy="true" aria-label="Loading homes">{Array.from({ length: n }, (_, i) => (
+    <div className="pcard sk" key={i}><div className="img" /><div className="body"><div className="sk-line w40" /><div className="sk-line w80" /><div className="sk-line w60" /></div></div>
+  ))}</div>;
 }

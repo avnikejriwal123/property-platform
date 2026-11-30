@@ -1,4 +1,4 @@
-# Deploying Nestly
+# Deploying Aangan
 
 Three pieces: **Supabase** (already live) + **Node API** (Render) + **Next.js site** (Vercel).
 

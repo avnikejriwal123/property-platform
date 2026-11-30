@@ -1,6 +1,6 @@
-# Nestly — Next.js website
+# Aangan — Next.js website
 
-This is the Next.js (React) version of the Nestly website.
+This is the Next.js (React) version of the Aangan website.
 - All data comes from the **Node.js API** in `../api-server`, and that server talks to Supabase.
 - Login uses Supabase Auth in the browser, with the publishable key only.
 - The Supabase URL and key are read from `../byop-app/js/config.js`, so there is still just one config file.

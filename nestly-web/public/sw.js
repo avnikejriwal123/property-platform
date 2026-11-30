@@ -1,4 +1,4 @@
-// Service worker for the Next.js version of Nestly.
+// Service worker for the Next.js version of Aangan.
 // Caches ONLY the app shell (pages' code, styles, icons). It NEVER touches:
 //   - requests to supabase.co / supabase.in (login, photos, data)
 //   - our own /api/ (live data)

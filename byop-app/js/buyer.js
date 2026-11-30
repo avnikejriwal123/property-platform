@@ -86,7 +86,7 @@ function wireCards(root) {
 async function viewHome(app) {
   let type = "sale";
   app.innerHTML = `<section class="hero"><div class="hero-inner">
-      <h1>Find what fits.<br>Walk through it. Visit it.</h1>
+      <h1>Step in before you move in.</h1>
       <p>Browse homes to buy or rent, explore them in 360°, compare, and book a visit — all in one place.</p>
       <div class="seg" id="seg"><button data-t="sale" class="on">Buy</button><button data-t="rent">Rent</button></div>
       <form class="searchbar" id="home-search">

@@ -27,11 +27,13 @@
 - After each working version, commit to git and tag it (v0, v1, v2, ...).
 
 ## App
+- The product is now called **Aangan** (tagline: "Step in before you move in."). Folder/package names (`nestly-web`) and internal ids (localStorage `nestly_compare`, service-worker cache prefix `nestly-next-`) keep the old name on purpose.
+- Home page = hero + search bar + ALL published homes (Filters panel, chips, Sort). `lib/searchParser.js` (`parseSearch`) is the single place that turns typed text into filters (Part 2 replaces it with AI/voice). "Recommended" sort = `featured_rank` first, then newest.
 - `nestly-web/` = the Next.js (16.x, App Router, plain JS) version of the site (user decision). It calls the Node API through a
   `/api/*` rewrite (API_URL, default http://localhost:3000) and reads the Supabase URL + publishable key from `byop-app/js/config.js`.
   Run: API in `api-server` (port 3000) + `npm run dev` in `nestly-web` (port 3001). Read `node_modules/next/dist/docs/` before using Next APIs.
 - `byop-app/` = the original plain HTML/CSS/JS version (served by the Node server). Keep both working until the user retires one.
-- The root `app/`, `index.html`, `script.js`, `style.css` belong to the separate Casa Luma site — don't mix Nestly into them.
+- The root `app/`, `index.html`, `script.js`, `style.css` belong to the separate Casa Luma site — don't mix Aangan into them.
 - Written for a beginner: keep code simple and explain how to run and test it.
 - Follow the PRD (WEB platform 2.pdf) and its PWA addendum. Table names: visitors, owners, properties (+ `properties_feed` view), saved_properties, inquiries, tour_bookings.
 - Service worker must NEVER cache requests to `supabase.co` or to `/api/`.
