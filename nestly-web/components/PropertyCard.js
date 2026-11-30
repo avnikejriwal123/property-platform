@@ -1,9 +1,11 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import LQIP from "@/lib/lqip.json";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import EmptyState from "./EmptyState";
 import { stepIn } from "@/lib/stepIn";
+import { sfx } from "@/lib/sound";
 import { useApp } from "./AppProvider";
 import { inr, priceText, bedsBaths, friendlyError, PLACEHOLDER } from "@/lib/format";
 
@@ -30,23 +32,34 @@ export default function PropertyCard({ p, mode = "", photos, index = 0 }) {
   const router = useRouter(), strip = useRef(null), [slide, setSlide] = useState(0);
   const saved = savedIds.has(p.id), href = `/property/${p.id}`, featured = p.featured_rank != null;
   const imgs = (photos && photos.length ? photos : [p.cover_image_url || PLACEHOLDER]).slice(0, 4);
+  // Hovering or touching a card warms up its page and photos, so "Step in" opens instantly
+  const warmed = useRef(false);
+  function warm() {
+    if (warmed.current) return; warmed.current = true;
+    try { router.prefetch(href); } catch {}
+    imgs.slice(0, 3).forEach((u) => { const im = new Image(); im.src = u; });
+  }
   async function fav() {
     if (!requireLogin("Log in to save favourites.")) return;
-    try { const on = await toggleSaved(p.id); toast(on ? "Saved to favourites" : "Removed from favourites"); }
+    try { const on = await toggleSaved(p.id); if (on) sfx.heart(); toast(on ? "Saved to favourites" : "Removed from favourites", false, { undo: () => toggleSaved(p.id).catch(() => {}) }); }
     catch (e) { toast(friendlyError(e), true); }
   }
   // "Step in": the photo grows to full screen through the arch shape, then the page opens
   function open(e) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
-    e.preventDefault();
+    e.preventDefault(); sfx.stepIn();
     stepIn(strip.current, imgs[slide] || imgs[0], () => router.push(href));
   }
   const badges = [p.has_tour && "tour", p.verification_status === "verified" && "verified"].filter(Boolean).slice(0, 2);
   return (
-    <article className={"pcard rise" + (featured ? " featured" : "")} style={{ "--i": Math.min(index, 14) }}>
+    <article className={"pcard rise" + (featured ? " featured" : "")} style={{ "--i": Math.min(index, 14) }} data-id={p.id} onPointerEnter={warm} onTouchStart={warm}>
       <div className="strip-wrap">
         <div className="strip" ref={strip} onScroll={(e) => setSlide(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
-          {imgs.map((u, i) => <Link key={i} href={href} onClick={open} className="slide" style={{ backgroundImage: `url('${u}')` }} aria-label={i ? `Photo ${i + 1} of ${p.title}` : `Open ${p.title}`} tabIndex={i ? -1 : 0} />)}
+          {imgs.map((u, i) => (
+            <Link key={i} href={href} onClick={open} className="slide" aria-label={i ? `Photo ${i + 1} of ${p.title}` : `Open ${p.title}`} tabIndex={i ? -1 : 0}>
+              <span className="lq" style={LQIP[u] ? { backgroundImage: `url(${LQIP[u]})` } : undefined} />
+              <img src={u} alt="" loading={index < 3 && i === 0 ? "eager" : "lazy"} decoding="async" onLoad={(e) => e.currentTarget.classList.add("ld")} ref={(el) => { if (el && el.complete && el.naturalWidth) el.classList.add("ld"); }} />
+            </Link>))}
         </div>
         {imgs.length > 1 && <div className="dots" aria-hidden="true">{imgs.map((_, i) => <i key={i} className={i === slide ? "on" : ""} />)}</div>}
         {p.is_demo && <span className="demo-label">Demo listing</span>}
@@ -63,7 +76,7 @@ export default function PropertyCard({ p, mode = "", photos, index = 0 }) {
       </div>
       <div className="actions">
         <label className="check" style={{ margin: 0 }}>
-          <input type="checkbox" checked={compare.includes(p.id)} onChange={() => { const r = toggleCompare(p.id); if (r !== null) toast(r ? "Added to compare" : "Removed from compare"); }} /> Compare
+          <input type="checkbox" checked={compare.includes(p.id)} onChange={() => { const r = toggleCompare(p.id); if (r !== null) { sfx.compare(r); toast(r ? "Added to compare" : "Removed from compare"); } }} /> Compare
         </label>
         <Link className="btn btn-small btn-soft" href={href} onClick={open}>Step in</Link>
       </div>
@@ -72,8 +85,20 @@ export default function PropertyCard({ p, mode = "", photos, index = 0 }) {
 }
 
 export function CardList({ rows, mode, photos = {}, empty = "Nothing here yet." }) {
+  const ref = useRef(null), prev = useRef(new Map());
+  // FLIP: when filters change, cards that stay slide to their new place instead of jumping
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el) return;
+    const now = new Map(), reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    [...el.children].forEach((k) => { const r = k.getBoundingClientRect(); now.set(k.dataset.id, { x: r.left + window.scrollX, y: r.top + window.scrollY }); });
+    if (!reduce) [...el.children].forEach((k) => {
+      const a = prev.current.get(k.dataset.id), b = now.get(k.dataset.id);
+      if (a && b && (Math.abs(a.x - b.x) > 1 || Math.abs(a.y - b.y) > 1)) k.animate([{ transform: `translate(${a.x - b.x}px, ${a.y - b.y}px)` }, { transform: "none" }], { duration: 350, easing: "cubic-bezier(.22,.61,.36,1)" });
+    });
+    prev.current = now;
+  });
   if (!rows.length) return <EmptyState title={empty} />;
-  return <div className="cards">{rows.map((p, i) => <PropertyCard key={p.id} p={p} mode={mode} photos={photos[p.id]} index={i} />)}</div>;
+  return <div className="cards" ref={ref}>{rows.map((p, i) => <PropertyCard key={p.id} p={p} mode={mode} photos={photos[p.id]} index={i} />)}</div>;
 }
 
 // Grey placeholder cards shown while homes load

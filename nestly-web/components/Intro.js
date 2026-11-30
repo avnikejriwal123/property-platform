@@ -1,162 +1,168 @@
 "use client";
 // "Welcome home" intro: carved haveli doors swing open onto a sunlit courtyard (aangan), then fade into the homepage.
-// Pure inline SVG + CSS + the Web Animations API. No video, no libraries.
 //
-// Modes (decided by a tiny script in <head> that sets <html data-intro="...">, so there is no flash of the page):
-//   full  = first visit in this browser session (about 2.8 s)      short = returning visitor, new session (0.8 s)
-//   none  = same session / deep link                              ?intro=1 always forces "full"
-// Prefers-reduced-motion: the whole intro becomes a 300 ms fade.
+// How it stays smooth:
+//  - the art is PRE-RENDERED to small WebP layers (public/intro, made by tools/intro-layers.mjs): no detailed vectors are redrawn per frame
+//  - ONLY transform and opacity are animated (one GSAP master timeline); will-change is on only while it plays
+//  - before anything moves we wait (max 800 ms) for fonts and decode all the images, so nothing pops in
+//  - the listing grid is built only once the doors are open (Browse waits for the "aangan:intro-open" event)
+//
+// Modes (set before first paint by the little script in <head>, <html data-intro="...">):
+//   full  = first visit this session: closed doors + a "Step in" nameplate. Tap = full intro WITH sound; no tap in 3 s = opens silently
+//   short = returning visitor, new session: a 0.8 s silent door-open      none = same session / deep link      ?intro=1 forces full
+// prefers-reduced-motion: the intro becomes a 300 ms fade.
 import { useEffect, useRef } from "react";
+import { preloadSounds, unlockSound, soundReady, play, stopAllSounds } from "@/lib/sound";
 
-const BRASS = "#C9A24B", WOOD = "#6B4331", WOOD2 = "#7C4F3A", CARVE = "#A56F52";
+const layer = (n, cls) => <img className={cls} src={`/intro/${n}-1x.webp`} srcSet={`/intro/${n}-1x.webp 1x, /intro/${n}-2x.webp 2x`} alt="" decoding="async" draggable="false" />;
+const DUST = Array.from({ length: 12 }, (_, i) => ({ x: 30 + ((i * 37) % 44), y: 40 + ((i * 53) % 40), s: 3 + (i % 3) * 1.5 }));
 
-// one door leaf (side = "l" | "r"): arched outer corner, carved panels, brass studs, ring handle
-function Leaf({ side }) {
-  const l = side === "l";
-  const body = l ? "M0 310V100A100 100 0 0 1 100 0V310Z" : "M100 310V100A100 100 0 0 0 0 0V310Z";
-  const studs = [];
-  for (let y = 30; y <= 290; y += 32) for (const x of [10, 90]) studs.push(<circle key={x + "-" + y} cx={x} cy={y} r="2.6" fill={BRASS} />);
-  const x0 = l ? 14 : 8;
-  return (
-    <svg viewBox="0 0 100 310" preserveAspectRatio="none" className={"leaf " + side} aria-hidden="true">
-      <path d={body} fill={WOOD} />
-      <rect x={x0} y="130" width="78" height="70" rx="6" fill={WOOD2} stroke={CARVE} strokeWidth="1.4" />
-      <rect x={x0} y="212" width="78" height="84" rx="6" fill={WOOD2} stroke={CARVE} strokeWidth="1.4" />
-      <path d={l ? "M14 118A74 74 0 0 1 88 44V118Z" : "M92 118A74 74 0 0 0 18 44V118Z"} fill={WOOD2} stroke={CARVE} strokeWidth="1.4" />
-      <path d={`M${x0 + 39} 142l22 23-22 23-22-23z`} fill="none" stroke={CARVE} strokeWidth="1.6" />
-      <path d={`M${x0 + 39} 232l20 22-20 22-20-22z`} fill="none" stroke={CARVE} strokeWidth="1.6" />
-      <circle cx={l ? 88 : 12} cy="190" r="5" fill="none" stroke={BRASS} strokeWidth="2.2" />
-      {studs}
-    </svg>
-  );
-}
-
-function Toran() {
-  const beads = [], leaves = [];
-  for (let i = 0; i <= 14; i++) {
-    const t = i / 14, x = 70 + t * 260, y = 128 + Math.sin(t * Math.PI) * 26;
-    beads.push(<circle key={"b" + i} cx={x} cy={y} r="5.2" fill={i % 2 ? "#F0B13E" : "#E58A2B"} />);
-    if (i % 2 === 0 && i > 0 && i < 14) leaves.push(<path key={"l" + i} d={`M${x - 5} ${y + 4}q5 24 10 0z`} fill="#7E9470" />, <circle key={"d" + i} cx={x} cy={y + 30} r="4" fill="#F0B13E" />);
-  }
-  return (
-    <svg className="toran" viewBox="0 0 400 200" aria-hidden="true">
-      <path d={`M70 128Q200 ${128 + 52} 330 128`} fill="none" stroke="#7E9470" strokeWidth="2" />
-      {leaves}{beads}
-    </svg>
-  );
-}
-
-function Courtyard() {
-  const petals = Array.from({ length: 12 }, (_, i) => <ellipse key={i} cx="165" cy="448" rx="8" ry="26" fill="none" stroke="#C4704F" strokeWidth="1.2" opacity=".55" transform={`rotate(${i * 30} 165 448) translate(0 -10)`} />);
-  return (
-    <>
-      <svg className="L far" viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        <defs>
-          <radialGradient id="sun" cx="50%" cy="38%" r="70%"><stop offset="0" stopColor="#FFF1CC" /><stop offset=".55" stopColor="#F6E3BE" /><stop offset="1" stopColor="#EADFCF" /></radialGradient>
-          <linearGradient id="flr" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#EBDBBE" /><stop offset="1" stopColor="#DDC9A5" /></linearGradient>
-        </defs>
-        <rect width="400" height="500" fill="url(#sun)" />
-        <rect y="150" width="400" height="190" fill="#E8D8BC" />
-        {[0, 1, 2].map((i) => <path key={i} d={`M${40 + i * 120} 340V232a40 40 0 0 1 80 0V340Z`} fill={i === 1 ? "#D2B88F" : "#DCC7A3"} />)}
-        <path d="M0 340h400v160H0z" fill="url(#flr)" />
-        <ellipse cx="165" cy="448" rx="105" ry="26" fill="none" stroke="#C4704F" strokeWidth="1.4" opacity=".5" />
-        <ellipse cx="165" cy="448" rx="68" ry="17" fill="none" stroke="#8A9A7B" strokeWidth="1.4" opacity=".7" />
-        <ellipse cx="165" cy="448" rx="30" ry="8" fill="#C4704F" opacity=".18" />
-        {petals}
-        {[-125, -95, 95, 125].map((dx) => <circle key={dx} cx={165 + dx} cy="450" r="2.6" fill="#C4704F" opacity=".6" />)}
-        <rect x="262" y="414" width="64" height="26" rx="3" fill="#C98F6B" /><rect x="258" y="408" width="72" height="8" rx="3" fill="#D8A27C" />
-        <path d="M280 408h30l-4-22h-22z" fill="#B65D3E" />
-        {[[-16, -2, 8], [-8, -10, 9], [4, -14, 9], [14, -8, 8], [-14, -14, 7], [0, -22, 8], [12, -20, 7], [20, -2, 7], [-20, -8, 6]].map(([dx, dy, r], i) => <circle key={i} cx={295 + dx} cy={374 + dy} r={r} fill={i % 2 ? "#7E9470" : "#8A9A7B"} />)}
-        <path d="M295 386V366" stroke="#6E8262" strokeWidth="2" />
-      </svg>
-      <svg className="L mid" viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        <path d="M-10 500V200a70 70 0 0 1 140 0V500Z" fill="#B8977A" opacity=".45" />
-        <path d="M270 500V200a70 70 0 0 1 140 0V500Z" fill="#B8977A" opacity=".45" />
-      </svg>
-      <svg className="L rays" viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        <path d="M120 0L250 0 330 500 60 500Z" fill="#FFE9B0" opacity=".34" /><path d="M200 0L280 0 400 500 250 500Z" fill="#FFE9B0" opacity=".2" />
-      </svg>
-    </>
-  );
+function loadGsap() {
+  return new Promise((res) => {
+    if (window.gsap) return res(window.gsap);
+    const t0 = Date.now(), iv = setInterval(() => { if (window.gsap) { clearInterval(iv); res(window.gsap); } else if (Date.now() - t0 > 2000) { clearInterval(iv); res(null); } }, 20);
+  });
 }
 
 export default function Intro() {
   const root = useRef(null);
   useEffect(() => {
-    const html = document.documentElement, mode = html.dataset.intro || html.dataset.introMode;   // (the 2nd value covers React dev double-run)
+    const html = document.documentElement, mode = html.dataset.intro || html.dataset.introMode;   // (2nd value covers React dev double-run)
     html.dataset.introMode = mode || "";
-    const finish = () => { performance.mark("intro-none"); html.removeAttribute("data-intro"); html.classList.remove("intro-wait", "intro-on"); delete html.dataset.introMode; };
-    if (!mode || mode === "none") { finish(); return; }
-    try { sessionStorage.setItem("aangan_intro_seen", "1"); localStorage.setItem("aangan_visited", "1"); } catch {}
-    const el = root.current, q = (s) => el.querySelector(s);
+    const finishNone = () => { html.removeAttribute("data-intro"); html.classList.remove("intro-wait", "intro-on"); delete html.dataset.introMode; window.dispatchEvent(new Event("aangan:intro-open")); };
+    if (!mode || mode === "none") { finishNone(); return; }
+    html.classList.add("intro-wait", "intro-on"); html.removeAttribute("data-intro");   // our own overlay now covers the page
+    performance.mark("intro-start:" + mode);
+
+    const el = root.current, q = (s) => el.querySelector(s), qa = (s) => [...el.querySelectorAll(s)];
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const E = "cubic-bezier(.22,.61,.36,1)";
-    const anims = []; let ended = false, timer = null;
-    const go = (node, kf, opt) => { const a = node.animate(kf, { fill: "forwards", easing: E, ...opt }); anims.push(a); return a; };
-    html.classList.add("intro-wait", "intro-on");
-    performance.mark("intro-start:" + mode);       // (lets us measure the intro length)
-    html.removeAttribute("data-intro");                        // our own overlay now covers the page
+    let gs = null, tl = null, sway = null, started = false, ended = false, gate = null, sound = false, dead = false;
+    const tweens = [];
 
-    function leave(ms = 600) {                                  // fade the overlay away and reveal the homepage
+    function end() {
       if (ended) return; ended = true;
-      html.classList.remove("intro-wait");
-      const a = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: E, fill: "forwards" });
-      let done = false;
-      const end = () => {
-        if (done) return; done = true;
-        html.classList.remove("intro-on"); delete html.dataset.introMode; performance.mark("intro-end");
-        const si = document.querySelector(".searchbar input");
-        if (si && !window.matchMedia("(pointer: coarse)").matches) si.focus({ preventScroll: true });   // (touch phones: no keyboard pop-up)
-      };
-      a.onfinish = end; setTimeout(end, ms + 120);                // the timer is a safety net if the browser pauses animations
+      clearTimeout(gate); tweens.forEach((t) => t && t.kill()); sway && sway.kill();
+      if (gs) gs.set(qa(".L, .doorwrap, .leaf, .plate, .toran, .dust"), { clearProps: "willChange" });    // will-change only while animating
+      html.classList.remove("intro-wait", "intro-on"); delete html.dataset.introMode;
+      performance.mark("intro-end");
+      window.dispatchEvent(new Event("aangan:intro-open"));
+      const si = document.querySelector(".searchbar input");
+      if (si && !window.matchMedia("(pointer: coarse)").matches) si.focus({ preventScroll: true });   // (on touch phones: no keyboard pop-up)
     }
-    function skip() { if (ended) return; anims.forEach((a) => a.cancel()); clearTimeout(timer); leave(reduce ? 300 : 200); }
-    const onKey = (e) => { if (["Enter", "Escape", " "].includes(e.key)) { e.preventDefault(); skip(); } };
-    window.addEventListener("pointerdown", skip, { once: true }); window.addEventListener("keydown", onKey);
+    function fadeOut(ms) {            // simple fade (reduced motion, skip)
+      html.classList.remove("intro-wait"); window.dispatchEvent(new Event("aangan:intro-open"));
+      const a = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: "ease-out", fill: "forwards" });
+      a.onfinish = end; setTimeout(end, ms + 120);                // (timer = safety net if the browser pauses animations)
+    }
+    function skip() {
+      if (ended) return; stopAllSounds(0.2);
+      if (tl) tl.kill(); clearTimeout(gate);
+      if (gs) { gs.to(el, { opacity: 0, duration: 0.2, ease: "power1.out", onComplete: end }); html.classList.remove("intro-wait"); window.dispatchEvent(new Event("aangan:intro-open")); setTimeout(end, 400); }
+      else fadeOut(200);
+    }
 
-    if (reduce) { el.classList.add("reduce"); leave(300); }
-    else if (mode === "short") {
-      go(q(".leaf.l"), [{ transform: "rotateY(0)" }, { transform: "rotateY(98deg)" }], { duration: 450 });
-      go(q(".leaf.r"), [{ transform: "rotateY(0)" }, { transform: "rotateY(-98deg)" }], { duration: 450 });
-      go(q(".plate"), [{ opacity: 1 }, { opacity: 0 }], { duration: 200 });
-      timer = setTimeout(() => leave(350), 450);
-    } else {
-      // 0 - 0.5 s  the doors fade in
-      go(q(".doorwrap"), [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 500 });
-      // 0.5 - 1.4 s  the doors swing inward, sunlight spills through
-      go(q(".leaf.l"), [{ transform: "rotateY(0)" }, { transform: "rotateY(100deg)" }], { duration: 900, delay: 500 });
-      go(q(".leaf.r"), [{ transform: "rotateY(0)" }, { transform: "rotateY(-100deg)" }], { duration: 900, delay: 500 });
-      go(q(".plate"), [{ opacity: 1 }, { opacity: 0 }], { duration: 300, delay: 500 });
-      go(q(".rays"), [{ opacity: 0 }, { opacity: 1 }], { duration: 900, delay: 500 });
-      // 1.4 - 2.2 s  move forward through the doorway; three layers move at different speeds (parallax)
-      go(q(".doorwrap"), [{ transform: "scale(1)", opacity: 1 }, { transform: "scale(3.4)", opacity: 0.0 }], { duration: 800, delay: 1400, composite: "replace" });
-      go(q(".mid"), [{ transform: "scale(1)" }, { transform: "scale(1.9)" }], { duration: 800, delay: 1400 });
-      go(q(".far"), [{ transform: "scale(1)" }, { transform: "scale(1.3)" }], { duration: 800, delay: 1400 });
-      go(q(".rays"), [{ transform: "scale(1)" }, { transform: "scale(1.6)" }], { duration: 800, delay: 1400 });
-      // 2.2 - 2.8 s  fade into the homepage (if the data is slow, hold calmly on the courtyard with a soft loader)
-      timer = setTimeout(() => {
-        const ready = () => window.__aanganHomes === true;
-        if (ready()) return leave(600);
-        q(".intro-loader").classList.add("on");
-        const t0 = Date.now(), iv = setInterval(() => { if (ready() || Date.now() - t0 > 8000) { clearInterval(iv); leave(600); } }, 100);
-      }, 2200);
+    function run(withSound) {
+      if (started || ended) return; started = true; sound = withSound; clearTimeout(gate);
+      performance.mark("intro-go");
+      const L = q(".leaf.l"), R = q(".leaf.r"), doorwrap = q(".doorwrap"), mid = q(".mid"), far = q(".far"), rays = q(".rays"), plate = q(".plate"), hint = q(".intro-hint"), latch = q(".latch"), dust = q(".dust"), toran = q(".toran");
+      gs.set([L, R, doorwrap, mid, far, rays, plate, dust], { willChange: "transform, opacity" });
+      gs.killTweensOf([hint, plate, latch]);
+      const S = (n, o) => { if (sound) play(n, { intro: true, ...o }); };
+      tl = gs.timeline({ defaults: { ease: "power2.inOut" }, onComplete: end });
+      if (mode === "short") {
+        tl.to(L, { rotationY: 98, duration: 0.45, ease: "power2.out" }, 0).to(R, { rotationY: -98, duration: 0.45, ease: "power2.out" }, 0)
+          .to(plate, { opacity: 0, duration: 0.2 }, 0).to(rays, { opacity: 1, duration: 0.4 }, 0)
+          .call(() => { html.classList.remove("intro-wait"); window.dispatchEvent(new Event("aangan:intro-open")); }, null, 0.3)
+          .to(el, { opacity: 0, duration: 0.35, ease: "sine.inOut" }, 0.45);
+        return;
+      }
+      // anticipation: the latch lifts with a tiny jiggle
+      tl.call(() => S("latch"), null, 0)
+        .to(latch, { y: -8, rotation: -18, duration: 0.14, ease: "power2.out" }, 0)
+        .to(latch, { rotation: -8, duration: 0.05, yoyo: true, repeat: 3, ease: "sine.inOut" }, 0.14)
+        .to(hint, { opacity: 0, duration: 0.15 }, 0).to(latch, { opacity: 0, duration: 0.25, ease: "power1.out" }, 0.4).to(plate, { opacity: 0, scale: 0.97, duration: 0.3, ease: "power1.out" }, 0.18);
+      // the doors swing open with a soft ease, then settle (no bounce)
+      tl.call(() => { S("creak"); S("door", { gain: 0.55, delay: 0.1 }); }, null, 0.3)
+        .to(L, { rotationY: 96, duration: 1.0 }, 0.3).to(L, { rotationY: 100, duration: 0.3, ease: "sine.out" }, ">")
+        .to(R, { rotationY: -96, duration: 1.0 }, 0.3).to(R, { rotationY: -100, duration: 0.3, ease: "sine.out" }, "<-0.3");
+      // sunlight blooms as the doors part; dust specks drift in the light
+      tl.to(rays, { opacity: 1, scale: 1.08, duration: 1.1, ease: "sine.out" }, 0.4).to(dust, { opacity: 1, duration: 0.6, ease: "sine.out" }, 0.6);
+      // the camera glides forward (slow start, glide, slow finish); layers move at different speeds
+      const cam = 1.25;
+      tl.call(() => S("whoosh"), null, cam - 0.15)
+        .call(() => window.dispatchEvent(new Event("aangan:intro-open")), null, cam - 0.1)       // doors are open: now the page behind may build its grid
+        .to(doorwrap, { scale: 3.4, duration: 1.0 }, cam).to(doorwrap, { opacity: 0, duration: 0.35, ease: "power1.in" }, cam + 0.65)
+        .to(mid, { scale: 1.9, duration: 1.0 }, cam).to(far, { scale: 1.3, duration: 1.0 }, cam).to(rays, { scale: 1.7, duration: 1.0 }, cam).to(dust, { scale: 1.6, duration: 1.0 }, cam);
+      // if the data is slow, hold calmly on the courtyard with a soft loader
+      tl.call(() => {
+        if (window.__aanganHomes === true) return;
+        tl.pause(); q(".intro-loader").classList.add("on");
+        const t0 = Date.now(), iv = setInterval(() => { if (window.__aanganHomes === true || Date.now() - t0 > 8000) { clearInterval(iv); q(".intro-loader").classList.remove("on"); tl.resume(); } }, 100);
+      }, null, cam + 0.7);
+      // the courtyard cross-fades into the homepage while the listing cards rise in
+      tl.call(() => { html.classList.remove("intro-wait"); S("ambience"); }, null, cam + 0.8)
+        .to(el, { opacity: 0, duration: 0.6, ease: "sine.inOut" }, cam + 0.8);
+      // small separate layers that loop while the intro plays: the toran sways, the dust floats
+      sway = gs.to(toran, { rotation: 1.4, duration: 1.2, yoyo: true, repeat: -1, ease: "sine.inOut", transformOrigin: "50% 0" });
+      qa(".dust i").forEach((d, i) => tweens.push(gs.to(d, { y: -34 - (i % 4) * 10, x: (i % 2 ? 1 : -1) * (8 + (i % 3) * 4), opacity: 0.35, duration: 2.2 + (i % 5) * 0.4, yoyo: true, repeat: -1, ease: "sine.inOut" })));
     }
-    return () => { window.removeEventListener("pointerdown", skip); window.removeEventListener("keydown", onKey); clearTimeout(timer); };
+
+    (async () => {
+      if (reduce) { el.classList.add("reduce"); fadeOut(300); return; }
+      if (mode === "full") preloadSounds();                                   // fetch + decode the sounds while the doors wait
+      gs = await loadGsap(); if (ended || dead) return;
+      if (!gs) { fadeOut(300); return; }
+      // no pop-in: wait (max 800 ms) for fonts and decode every image first
+      const imgs = qa("img");
+      await Promise.race([Promise.all([document.fonts ? document.fonts.ready : null, ...imgs.map((i) => i.decode().catch(() => {}))]), new Promise((r) => setTimeout(r, 800))]);
+      if (ended || dead) return;
+      gs.to(q(".doorwrap"), { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" });
+      gs.to(q(".plate"), { opacity: 1, duration: 0.5, ease: "power2.out" });
+      if (mode === "short") { run(false); return; }
+      // first visit: closed doors wait for a tap ("Step in"); no tap in 3 s = they open on their own, silently
+      gs.to(q(".intro-hint"), { opacity: 1, duration: 0.5, delay: 0.4 });
+      el.classList.add("gate");
+      gate = setTimeout(() => run(false), 3000);
+      el.dataset.ready = "1";
+    })();
+
+    const enter = async () => {
+      if (started || ended || !gs) return;
+      const t0 = Date.now(); await unlockSound();                              // the tap unlocks audio (browser rule)
+      await Promise.race([soundReady(), new Promise((r) => setTimeout(r, 600))]);
+      run(true);
+    };
+    const onDown = (e) => { if (e.target.closest(".intro-skip")) return; if (!started) { if (el.classList.contains("gate")) enter(); } else skip(); };
+    const onKey = (e) => {
+      if (e.key === "Escape") { skip(); return; }
+      if ((e.key === "Enter" || e.key === " ") && !e.target.closest?.(".intro-skip, .plate")) { e.preventDefault(); started ? skip() : (el.classList.contains("gate") && enter()); }
+    };
+    el.addEventListener("pointerdown", onDown); window.addEventListener("keydown", onKey);
+    el.__enter = enter; el.__skip = skip;
+    return () => { dead = true; el.removeEventListener("pointerdown", onDown); window.removeEventListener("keydown", onKey); clearTimeout(gate); };
   }, []);
 
   return (
     <div className="intro" ref={root}>
-      <div className="intro-stage" aria-hidden="true">
-        <Courtyard />
-        <div className="doorwrap">
-          <svg className="wall" viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice"><path fillRule="evenodd" d="M-200 -200H600V700H-200ZM100 440V230a100 100 0 0 1 200 0V440Z" fill="#EADFCF" /><path d="M96 440V230a104 104 0 0 1 208 0V440" fill="none" stroke="#B99A76" strokeWidth="6" /></svg>
-          <div className="leaves"><Leaf side="l" /><Leaf side="r" /></div>
-          <div className="plate"><b>Aangan</b><span>Step in before you move in</span></div>
-          <Toran />
+      <div className="intro-stage">
+        <div className="layers" aria-hidden="true">
+          {layer("far", "L far")}{layer("mid", "L mid")}{layer("rays", "L rays")}
+          <div className="dust">{DUST.map((d, i) => <i key={i} style={{ left: d.x + "%", top: d.y + "%", width: d.s, height: d.s }} />)}</div>
+          <div className="doorwrap">
+            {layer("wall", "wall")}
+            <div className="leaves">{layer("leaf-l", "leaf l")}{layer("leaf-r", "leaf r")}</div>
+            <i className="latch" />
+            {layer("toran", "toran")}
+          </div>
+          <div className="intro-loader"><i /><i /><i /></div>
         </div>
-        <div className="intro-loader"><i /><i /><i /></div>
+        {/* the nameplate IS the button on first visits: "Step in" */}
+        <button className="plate" onClick={(e) => { e.stopPropagation(); root.current.__enter && root.current.__enter(); }} tabIndex={0}>
+          <b>Aangan</b><span>Step in before you move in</span><em>Step in</em>
+        </button>
+        <p className="intro-hint" aria-hidden="true">Tap to enter</p>
       </div>
-      <button className="intro-skip" onClick={(e) => { e.stopPropagation(); window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); }}>Skip</button>
+      <button className="intro-skip" onClick={(e) => { e.stopPropagation(); root.current.__skip && root.current.__skip(); }}>Skip</button>
     </div>
   );
 }

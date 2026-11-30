@@ -8,6 +8,7 @@ import { VerifyBadge } from "./PropertyCard";
 import Visualizer from "./Visualizer";
 import EmptyState from "./EmptyState";
 import { stepIn } from "@/lib/stepIn";
+import { sfx } from "@/lib/sound";
 import VirtualTour, { PixabayCredit, isPixabay } from "./VirtualTour";
 import { Tour, FloorPlan, Features, LocationBlock } from "./explore";
 import { Msg, Modal, Spinner, Val } from "./ui";
@@ -33,6 +34,8 @@ export default function PropertyView({ id }) {
   }, [id]);
   useEffect(() => { if (ready) load(); }, [ready, user, load]);
   useEffect(() => { const h = (window.location.hash || "").replace("#", ""); if (["overview", "features", "location", "plan", "tour", "video", "visualize"].includes(h)) setTab(h); }, []);   // e.g. /property/1#tour
+
+  useEffect(() => { if (res && res.listing && res.listing.verification_status === "verified") { const a = setTimeout(sfx.verifyTick, 650), b = setTimeout(sfx.success, 1000); return () => { clearTimeout(a); clearTimeout(b); }; } }, [res]);
 
   if (err) return <div className="container"><Msg kind="err" text={"Couldn't load this property: " + err} onRetry={load} /></div>;
   if (res === undefined) return <div className="container"><Spinner /></div>;
@@ -66,7 +69,7 @@ export default function PropertyView({ id }) {
   }
   async function fav() {
     if (!requireLogin("Log in to save favourites.")) return;
-    try { const on = await toggleSaved(p.id); toast(on ? "Saved to favourites" : "Removed from favourites"); } catch (e) { toast(friendlyError(e), true); }
+    try { const on = await toggleSaved(p.id); if (on) sfx.heart(); toast(on ? "Saved to favourites" : "Removed from favourites", false, { undo: () => toggleSaved(p.id).catch(() => {}) }); } catch (e) { toast(friendlyError(e), true); }
   }
 
   return (
@@ -82,7 +85,7 @@ export default function PropertyView({ id }) {
         <div className="tags"><span className="tag">{offerLabel(p)}</span>{p.verification_status && <VerifyBadge p={p} />}<span className="tag tag-av">{availText(p)}</span>
           {p.is_demo && <span className="tag tag-demo">Demo listing</span>}</div>
         {p.featured_rank != null && <p><a className="btn btn-ghost" href="#visualize" onClick={(e) => { e.preventDefault(); go("visualize", true); }}>✨ Visualize this home</a></p>}
-        {features.tours && p.has_tour && <p><a className="btn" href="#tour" onClick={(e) => { e.preventDefault(); const h = stepIn(e.currentTarget, photos[0], () => { go("tour", true); setTimeout(() => h.dismiss(), 150); }); }}>Step in</a> <span className="small muted">Take the virtual tour</span></p>}
+        {features.tours && p.has_tour && <p><a className="btn" href="#tour" onClick={(e) => { e.preventDefault(); sfx.stepIn(); const h = stepIn(e.currentTarget, photos[0], () => { go("tour", true); setTimeout(() => h.dismiss(), 150); }); }}>Step in</a> <span className="small muted">Take the virtual tour</span></p>}
         <p className="muted">📍 {loc}</p></div>
       <div className="gallery">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -126,7 +129,7 @@ export default function PropertyView({ id }) {
       </div>
         {!isMine && <div className="action-col card">
           <button className={"btn btn-ghost" + (savedIds.has(p.id) ? " saved" : "")} onClick={fav}>{savedIds.has(p.id) ? "♥ Saved" : "♡ Favourite"}</button>
-          <button className="btn btn-ghost" onClick={() => { const r = toggleCompare(p.id); if (r !== null) toast(r ? "Added to compare" : "Removed from compare"); }}>{compare.includes(p.id) ? "✓ In compare list" : "+ Compare"}</button>
+          <button className="btn btn-ghost" onClick={() => { const r = toggleCompare(p.id); if (r !== null) { sfx.compare(r); toast(r ? "Added to compare" : "Removed from compare"); } }}>{compare.includes(p.id) ? "✓ In compare list" : "+ Compare"}</button>
           <button className="btn btn-soft" onClick={() => requireLogin("Log in to send an enquiry.") && setModal("enq")}>✉ Enquire</button>
           <button className={"btn " + (features.tours && p.has_tour ? "btn-soft" : "")} onClick={() => requireLogin("Log in to schedule a visit.") && setModal("visit")}>📅 Schedule a Visit</button>
           <small className="muted">Seller contact details are shared only after you enquire or book.</small>
@@ -168,7 +171,7 @@ function VisitModal({ p, onClose }) {
     setBusy(true);
     try {
       await api("POST", "/bookings", { property_id: p.id, requested_time: iso, ...(features.visits ? { visit_type: vtype, guests: Number(guests), visitor_note: vnote.trim() } : {}) });
-      setDone(true); setMsg({ kind: "ok", text: `Booked ✓ Visit requested for ${fmtDateTime(iso)}. Status: requested. Track it under "My visits".` });
+      sfx.bell(); setDone(true); setMsg({ kind: "ok", text: `Booked ✓ Visit requested for ${fmtDateTime(iso)}. Status: requested. Track it under "My visits".` });
     } catch (e) {
       if (e.code === "23505") { setMsg({ kind: "err", text: "That time was just booked. Please pick another." }); setIso(null); setReloadKey((k) => k + 1); }
       else setMsg({ kind: "err", text: "Not booked. " + friendlyError(e), retry: true });

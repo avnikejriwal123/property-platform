@@ -11,6 +11,8 @@ import EmptyState from "./EmptyState";
 import { api, searchListings, toQuery } from "@/lib/api";
 import { parseSearch } from "@/lib/searchParser";
 import { DEMO_SEARCHES, matchDemo } from "@/lib/demoSearches";
+import { sfx } from "@/lib/sound";
+import { restoreScroll } from "./ScrollKeeper";
 import { TYPE_LABEL, FURN_LABEL, inr, friendlyError } from "@/lib/format";
 
 export const FILTER_KEYS = ["type", "q", "city", "locality", "location", "property_type", "category", "price_min", "price_max", "bedrooms", "bathrooms", "area_min", "furnishing", "available_by", "verified", "has_tour"];
@@ -62,6 +64,7 @@ export function useBrowse() {
   // called by Browse once the results are in
   const report = (count) => {
     const p = pending.current; pending.current = null;
+    if (p && p.source === "voice") sfx.voiceResult();
     if (p) api("POST", "/search-events", { text: p.text, filters: p.filters, source: p.source, count }).catch(() => {});
   };
   return { f, sort, key, places, go, search, thinking, report };
@@ -101,12 +104,13 @@ export function SearchBar({ onSearch, thinking, big }) {
 
   function toggleMic() {
     if (listening) { rec.current && rec.current.stop(); return; }              // tap again = stop
+    sfx.micStart();
     const R = window.SpeechRecognition || window.webkitSpeechRecognition;
     const r = new R(); rec.current = r; heard.current = "";
     r.lang = lang; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
     r.onresult = (e) => { const t = [...e.results].map((x) => x[0].transcript).join(" ").trim(); heard.current = t; setText(t); };
     r.onerror = () => { heard.current = ""; };
-    r.onend = () => { setListening(false); const t = heard.current.trim(); if (t) { onSearch(t, "voice"); setText(""); } };
+    r.onend = () => { setListening(false); sfx.micStop(); const t = heard.current.trim(); if (t) { onSearch(t, "voice"); setText(""); } };
     setText(""); setListening(true);
     try { r.start(); } catch { setListening(false); }
   }
@@ -135,12 +139,34 @@ export function SearchBar({ onSearch, thinking, big }) {
   );
 }
 
+// The number in "Showing N homes" counts gently up or down
+function CountUp({ n }) {
+  const [v, setV] = useState(n), from = useRef(n);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || from.current === n) { setV(n); from.current = n; return; }
+    const a = from.current, t0 = performance.now(); let raf;
+    const tick = (t) => { const k = Math.min(1, (t - t0) / 400), e = 1 - (1 - k) * (1 - k); setV(Math.round(a + (n - a) * e)); if (k < 1) raf = requestAnimationFrame(tick); else from.current = n; };
+    raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
+  }, [n]);
+  return <span style={{ fontVariantNumeric: "tabular-nums" }}>{v}</span>;
+}
+
 export default function Browse({ b, heading }) {
   const { f, sort, key, places, go, report } = b;
   const { features } = useApp();
   const [rows, setRows] = useState(null), [err, setErr] = useState(null), [open, setOpen] = useState(false);
   const btn = useRef(null);
   const [photos, setPhotos] = useState({}), [settled, setSettled] = useState(false);
+  // While the "Welcome home" doors are still opening, don't BUILD the card grid (keeps the main thread free); fetching goes on meanwhile
+  const [hold, setHold] = useState(false), [limit, setLimit] = useState(Infinity);
+  useEffect(() => {
+    if (!document.documentElement.classList.contains("intro-on")) return;
+    setHold(true); setLimit(2);
+    // once the doors are open, add the cards a few at a time (idle time), so the main thread is never blocked for long
+    const open = () => { setHold(false); const more = () => setLimit((n) => { if (n >= 60) return Infinity; (window.requestIdleCallback || setTimeout)(more, 90); return n + 2; }); (window.requestIdleCallback || setTimeout)(more, 60); };
+    window.addEventListener("aangan:intro-open", open, { once: true });
+    return () => window.removeEventListener("aangan:intro-open", open);
+  }, []);
   const [relaxed, setRelaxed] = useState(null);       // { rows, did: ["furnishing", "price +10%"] } when nothing matched exactly
   const load = () => { setErr(null); setRows(null); setRelaxed(null); setSettled(false); searchListings({ ...f, sort: sort === "recommended" ? "" : sort }).then((r) => { setRows(r); window.__aanganHomes = true; report(r.length); loadPhotos(r); if (!r.length) closest().catch((e) => console.error("closest failed", e)).finally(() => setSettled(true)); }).catch((e) => { window.__aanganHomes = true; setErr(friendlyError(e)); }); };
   const loadPhotos = (r) => { const ids = r.map((x) => x.id).slice(0, 60); if (ids.length) api("GET", "/properties/photos?ids=" + ids.join(",")).then((m) => setPhotos((o) => ({ ...o, ...m }))).catch(() => {}); };
@@ -174,11 +200,14 @@ export default function Browse({ b, heading }) {
     }
   }
 
+  useEffect(() => { if (rows && rows.length && !hold) restoreScroll(); }, [rows, hold]);   // coming back with the Back button
   const chips = chipList(f);
+  const prevChips = useRef(0);
+  useEffect(() => { if (chips.length > prevChips.current) sfx.chip(); prevChips.current = chips.length; }, [chips.length]);   // a filter was added
   const place = f.locality ? [f.locality, f.city].filter(Boolean).join(", ") : f.city;
   const priceTxt = f.price_min && f.price_max ? ` between ${inr(f.price_min)} and ${inr(f.price_max)}` : f.price_max ? ` under ${inr(f.price_max)}` : f.price_min ? ` above ${inr(f.price_min)}` : "";
   // shown only when a search or filter is active, so the plain home page doesn't announce how many homes there are
-  const line = rows && rows.length && chips.length ? `Showing ${rows.length} ${rows.length === 1 ? "home" : "homes"}${f.type ? (f.type === "rent" ? " for rent" : " for sale") : ""}${place ? " in " + place : ""}${priceTxt}` : "";
+  const line = rows && rows.length && chips.length ? <>Showing <CountUp n={rows.length} /> {rows.length === 1 ? "home" : "homes"}{f.type ? (f.type === "rent" ? " for rent" : " for sale") : ""}{place ? " in " + place : ""}{priceTxt}</> : null;
 
   return (
     <section className="browse" id="homes" aria-labelledby="homes-h">
@@ -199,14 +228,14 @@ export default function Browse({ b, heading }) {
 
       {chips.length > 0 && (
         <div className="chips" aria-label="Active filters">
-          {chips.map((c, ci) => <button key={c.id} className="chip" style={{ "--ci": ci }} onClick={() => go({ ...f, ...c.clear })} aria-label={`Remove filter: ${c.label}`}>{c.label} <span aria-hidden="true">×</span></button>)}
+          {chips.map((c, ci) => <button key={c.id} className="chip" style={{ "--ci": ci }} onClick={() => { sfx.chip(); go({ ...f, ...c.clear }); }} aria-label={`Remove filter: ${c.label}`}>{c.label} <span aria-hidden="true">×</span></button>)}
           <button className="chip-clear" onClick={() => go({})}>Clear all</button>
         </div>
       )}
 
       {err ? <EmptyState title="We couldn't load the homes just now" text={err}><button className="btn btn-small" onClick={load}>Try again</button></EmptyState>
-        : !rows ? <SkeletonCards />
-        : rows.length ? <CardList rows={rows} mode={f.type} photos={photos} /> : !relaxed && !chips.length ? <EmptyState title="No homes yet" text="New homes arrive often. Please check back soon." /> : chips.length && settled && !relaxed ? <EmptyState title="No homes match yet" text="Try removing a filter." /> : null}
+        : !rows || hold ? <SkeletonCards />
+        : rows.length ? <CardList rows={rows.slice(0, limit)} mode={f.type} photos={photos} /> : !relaxed && !chips.length ? <EmptyState title="No homes yet" text="New homes arrive often. Please check back soon." /> : chips.length && settled && !relaxed ? <EmptyState title="No homes match yet" text="Try removing a filter." /> : null}
       {rows && !rows.length && relaxed && <>
         <Msg kind="info" text={`No exact match. Here are the closest homes (we relaxed: ${relaxed.did.join(", ")}).`} />
         <CardList rows={relaxed.rows} mode={relaxed.rows.every((p) => p.listing_type === "rent") ? "rent" : f.type} photos={photos} />

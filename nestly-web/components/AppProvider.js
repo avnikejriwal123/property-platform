@@ -4,6 +4,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, api } from "@/lib/api";
+import { sfx } from "@/lib/sound";
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
@@ -21,11 +22,15 @@ export default function AppProvider({ children }) {
   const [savedIds, setSavedIds] = useState(new Set());
   const [compare, setCompareState] = useState([]);
   const [toastMsg, setToastMsg] = useState(null);
-  const timer = useRef();
+  const timer = useRef(), timer2 = useRef();
 
-  const toast = useCallback((text, isError = false) => {
-    setToastMsg({ text, isError });
-    clearTimeout(timer.current); timer.current = setTimeout(() => setToastMsg(null), 4500);
+  // toast(text, isError, { undo })  ->  fades out by itself; "Undo" only where it makes sense
+  const toast = useCallback((text, isError = false, opts = {}) => {
+    setToastMsg({ text, isError, undo: opts.undo, out: false });
+    if (isError) sfx.error();
+    clearTimeout(timer.current); clearTimeout(timer2.current);
+    timer.current = setTimeout(() => setToastMsg((t) => t && { ...t, out: true }), opts.undo ? 5200 : 3600);
+    timer2.current = setTimeout(() => setToastMsg(null), opts.undo ? 5600 : 4000);
   }, []);
 
   const loadSaved = useCallback(async (u) => {
@@ -80,7 +85,7 @@ export default function AppProvider({ children }) {
   return (
     <Ctx.Provider value={value}>
       {children}
-      {toastMsg && <div className={"toast" + (toastMsg.isError ? " err" : "")} role="status" aria-live="polite">{toastMsg.text}</div>}
+      {toastMsg && <div className={"toast" + (toastMsg.isError ? " err" : "") + (toastMsg.out ? " out" : "")} role="status" aria-live="polite"><span>{toastMsg.text}</span>{toastMsg.undo && <button className="toast-undo" onClick={() => { const u = toastMsg.undo; setToastMsg(null); u(); }}>Undo</button>}</div>}
     </Ctx.Provider>
   );
 }

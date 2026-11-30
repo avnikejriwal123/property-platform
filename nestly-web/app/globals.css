@@ -385,7 +385,7 @@ a { color: var(--primary-ink); }
 .logo-word { font-weight: 600; font-size: 1.6rem; letter-spacing: -.01em; line-height: 1; }
 .arch-mark { color: var(--ink); flex: none; }
 .brand { text-decoration: none; display: inline-flex; align-items: center; }
-.site-header { background: color-mix(in srgb, var(--card) 90%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); box-shadow: none; }
+.site-header { background: color-mix(in srgb, var(--card) 90%, transparent); border-bottom: 1px solid var(--line); box-shadow: none; }
 .nav a { color: var(--muted); border-radius: var(--radius-sm); transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
 .nav a:hover, .nav a.active { background: var(--hover); color: var(--ink); }
 .nav a.seller-link { background: none; color: var(--primary-ink); font-weight: 600; }
@@ -515,24 +515,32 @@ html.intro-wait .rise { animation-play-state: paused; }
 .foot-links a { color: var(--primary-ink); }
 .toast { background: var(--ink); }
 
-/* ================= "Welcome home" intro ================= */
+/* ================= "Welcome home" intro (see components/Intro.js) ================= */
 html[data-intro] body::before { content: ""; position: fixed; inset: 0; background: var(--c-bg); z-index: 190; animation: introfail 0s linear 7s forwards; }
 @keyframes introfail { to { opacity: 0; visibility: hidden; } }
-.intro { position: fixed; inset: 0; z-index: 200; background: var(--c-bg); display: none; place-items: center; overflow: hidden; }
-html.intro-on .intro { display: grid; }
-.intro-stage { position: relative; height: 100dvh; aspect-ratio: 4 / 5; container-type: inline-size; flex: none; }
-.intro .L { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 50% 58%; }
-.intro .rays { opacity: 0; mix-blend-mode: screen; }
-.doorwrap { position: absolute; inset: 0; perspective: 1200px; transform-origin: 50% 60%; opacity: 0; }
-.doorwrap .wall { position: absolute; inset: 0; width: 100%; height: 100%; }
-.leaves { position: absolute; left: 25%; top: 26%; width: 50%; height: 62%; display: flex; transform-style: preserve-3d; }
-.leaf { width: 50%; height: 100%; display: block; backface-visibility: visible; }
-.leaf.l { transform-origin: 0 50%; } .leaf.r { transform-origin: 100% 50%; }
-.plate { position: absolute; left: 50%; top: 56%; transform: translate(-50%, -50%); text-align: center; padding: 2.2cqw 4.4cqw; border-radius: 1.4cqw; background: linear-gradient(135deg, #E3C16F, #B98F35 55%, #D9B659); box-shadow: 0 .6cqw 1.6cqw rgba(0,0,0,.35), inset 0 0 0 .5cqw rgba(255,255,255,.25); color: #3B2A14; }
-.plate b { display: block; font: 600 8cqw/1 var(--font-head); }
-.plate span { display: block; font: 500 2.1cqw/1.3 var(--font-body); margin-top: 1cqw; letter-spacing: .02em; }
-.toran { position: absolute; left: 0; top: -6%; width: 100%; transform-origin: 50% 0; animation: sway 2.4s ease-in-out infinite alternate; }
-@keyframes sway { from { transform: rotate(-1.4deg); } to { transform: rotate(1.4deg); } }
+.intro { opacity: .995; /* not fully opaque: stops the browser from skipping the page underneath, so it is already painted when the cross-fade starts */ position: fixed; inset: 0; z-index: 200; background: var(--c-bg); display: none; overflow: hidden; contain: strict; }
+html.intro-on .intro { display: block; }
+.intro-stage { position: absolute; top: 0; left: calc(50% - 40dvh); height: 100dvh; width: 80dvh; container-type: inline-size; flex: none; }
+.intro .layers { position: absolute; inset: 0; }
+.intro .L, .intro .wall, .intro .leaf, .intro .toran { position: absolute; display: block; user-select: none; pointer-events: none; }
+.intro .L, .intro .wall { inset: 0; width: 100%; height: 100%; transform-origin: 50% 58%; }
+.intro .rays { opacity: 0; }
+.intro .doorwrap { position: absolute; inset: 0; perspective: 1200px; transform-origin: 50% 60%; opacity: 0; transform: translateY(10px); }
+.intro .leaves { position: absolute; left: 25%; top: 26%; width: 50%; height: 62%; display: flex; transform-style: preserve-3d; }
+.intro .leaf { position: static; width: 50%; height: 100%; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.intro .leaf.l { transform-origin: 0 50%; } .intro .leaf.r { transform-origin: 100% 50%; }
+.intro .toran { left: 13.75%; top: 16%; width: 72.5%; height: 24%; transform-origin: 50% 0; }
+.intro .latch { position: absolute; left: 50%; top: 64%; width: 8cqw; height: 1.4cqw; margin-left: -4cqw; border-radius: 1cqw; background: linear-gradient(#E6C66E, #B58A33); transform-origin: 15% 50%; box-shadow: 0 1px 2px rgba(0,0,0,.4); }
+.intro .dust { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.intro .dust i { position: absolute; border-radius: 50%; background: #FFF3CF; opacity: .75; }
+.intro .plate { position: absolute; left: 50%; top: 56%; transform: translate(-50%, -50%); text-align: center; padding: 3cqw 6cqw; border-radius: 2cqw; border: 0; cursor: default; background: linear-gradient(135deg, #E3C16F, #B98F35 55%, #D9B659); box-shadow: 0 1cqw 2.4cqw rgba(0,0,0,.3), inset 0 0 0 .7cqw rgba(255,255,255,.25); color: #3B2A14; font: inherit; opacity: 0; }
+.intro.gate .plate { cursor: pointer; }
+.intro .plate b { display: block; font: 600 8.6cqw/1 var(--font-head); }
+.intro .plate span { display: block; font: 500 2.1cqw/1.3 var(--font-body); margin-top: 1cqw; letter-spacing: .02em; }
+.intro .plate em { display: none; margin: 2cqw auto 0; font: 700 2.4cqw/1 var(--font-body); font-style: normal; padding: 1.5cqw 4cqw; border-radius: 999px; background: #3B2A14; color: #F3D98B; }
+.intro.gate .plate em { display: inline-block; }
+.intro .plate:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+.intro-hint { position: absolute; left: 0; right: 0; top: 74%; margin: 0; text-align: center; font: 500 1rem var(--font-body); color: var(--c-text); letter-spacing: .04em; opacity: 0; }
 .intro-loader { position: absolute; left: 50%; bottom: 12%; transform: translateX(-50%); display: none; gap: 8px; }
 .intro-loader.on { display: flex; }
 .intro-loader i { width: 9px; height: 9px; border-radius: 50%; background: var(--c-primary); opacity: .35; animation: dotp 1.2s ease-in-out infinite; }
@@ -540,5 +548,29 @@ html.intro-on .intro { display: grid; }
 @keyframes dotp { 50% { opacity: 1; } }
 .intro-skip { position: fixed; right: 16px; bottom: 16px; z-index: 210; min-height: 44px; padding: 0 22px; border-radius: 999px; border: 1px solid var(--line-strong); background: color-mix(in srgb, var(--card) 92%, transparent); color: var(--ink); font: 600 .95rem var(--font-body); cursor: pointer; }
 .intro-skip:hover { background: var(--card); }
-
 .intro.reduce .intro-stage, .intro.reduce .intro-skip { display: none; }
+/* until the intro starts, the plate is not a button for returning visitors (short intro): no pointer, no focus ring */
+html:not(.intro-on) .plate { display: none; }
+
+/* toasts: calm, fade in and out by themselves */
+.toast { display: flex; align-items: center; gap: 14px; animation: toastin var(--t-med) var(--ease) both; transition: opacity 300ms var(--ease), transform 300ms var(--ease); background: var(--ink); color: var(--c-bg); box-shadow: var(--shadow-2); border-radius: var(--radius); }
+.toast.out { opacity: 0; transform: translate(-50%, 8px); }
+@keyframes toastin { from { opacity: 0; transform: translate(-50%, 10px); } }
+.toast-undo { background: none; border: 0; color: var(--c-surface); font: 600 1rem var(--font-body); text-decoration: underline; cursor: pointer; min-height: 44px; padding: 0 6px; }
+.sound-btn { background: none; border: 0; width: 44px; height: 44px; border-radius: 50%; display: inline-grid; place-items: center; color: var(--muted); cursor: pointer; transition: background var(--t-fast) var(--ease); }
+.sound-btn:hover { background: var(--hover); color: var(--ink); }
+.sound-btn[aria-pressed="false"] { color: var(--muted); opacity: .8; }
+
+/* photos: tiny blurred placeholder that sharpens as the real image loads; fixed aspect ratios, so nothing jumps */
+.slide { position: relative; overflow: hidden; }
+.slide .lq { position: absolute; inset: -8%; background: var(--c-surface) center / cover no-repeat; transform: scale(1.04); }   /* (the 14 px placeholder is scaled up and smoothed by the browser: no filter needed) */
+.slide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 400ms var(--ease); }
+.slide img.ld { opacity: 1; }
+.hero-arch { aspect-ratio: 4 / 5; }
+
+/* press-down feel */
+.btn:active, .choice:active, .chip:active, .try-chip:active, .ptab:active, .swatch:active, .viz-room:active, .heart:active, .sound-btn:active, .btn-quiet:active { transform: scale(.98); }
+.heart:active { transform: scale(.94); }
+
+/* keep the main thread and raster work small: off-screen cards are skipped until they scroll near */
+.pcard { content-visibility: auto; contain-intrinsic-size: auto 470px; }

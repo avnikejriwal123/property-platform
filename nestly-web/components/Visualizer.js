@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useApp } from "./AppProvider";
 import { api } from "@/lib/api";
 import { friendlyError } from "@/lib/format";
+import { sfx } from "@/lib/sound";
 
 export const STYLES = [["premium", "Premium"], ["minimal", "Minimal"], ["boho", "Boho"], ["traditional_indian", "Traditional Indian"], ["scandinavian", "Scandinavian"], ["modern_luxury", "Modern Luxury"]];
 // two colours per style: a tiny preview on each style button
@@ -52,7 +53,7 @@ export default function Visualizer({ p, images }) {
     setBusy(true); setMsg(null); setRes(null);
     try {
       const out = await api("POST", "/visualize", { property_id: p.id, room, style, wall_colour: rent ? null : colour || null, custom_prompt: custom.trim() || null });
-      setRes({ url: out.image_url, before: cur.url }); api("GET", `/properties/${p.id}/renders`).then(setSaved).catch(() => {});
+      setRes({ url: out.image_url, before: cur.url }); sfx.reveal(); api("GET", `/properties/${p.id}/renders`).then(setSaved).catch(() => {});
     } catch (e) {
       const b = e.body || {}, fb = b.fallback_url || (newest() && newest().image_url);
       if (e.code === "login") setMsg({ kind: "info", text: "Please log in to use the visualizer." });

@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useApp, defaultName } from "./AppProvider";
 import { supabase } from "@/lib/api";
 import Logo from "./Logo";
+import { SoundToggle } from "./SoundBoot";
 
 export default function Header() {
   const { user, compare, toast } = useApp();
@@ -33,6 +34,7 @@ export default function Header() {
         <Link href="/seller" className={"seller-link" + (pathname.startsWith("/seller") ? " active" : "")}>List property</Link>
       </nav>
       <div className="auth-box">
+        <SoundToggle />
         {user
           ? <><Link href="/account" className="acct">{defaultName(user)}</Link><button className="btn btn-small btn-ghost" onClick={logout}>Log out</button></>
           : <Link className="btn btn-small btn-ghost" href="/login">Log in / Sign up</Link>}

@@ -31,7 +31,12 @@ export function toQuery(f) {
   Object.entries(f || {}).forEach(([k, v]) => { if (v && !(Array.isArray(v) && !v.length)) clean[k] = Array.isArray(v) ? v.join(",") : v; });
   return new URLSearchParams(clean).toString();
 }
-export const searchListings = (f) => api("GET", "/properties?" + toQuery(f));
+// The home page starts this request from <head> (see app/layout.js), so the homes arrive while the intro plays
+export const searchListings = (f) => {
+  const qs = toQuery(f);
+  if (!qs && typeof window !== "undefined" && window.__homes) { const p = window.__homes; window.__homes = null; return p; }
+  return api("GET", "/properties?" + qs);
+};
 export const getByIds = (ids) => (ids.length ? api("GET", "/properties/by-ids?ids=" + ids.join(",")) : Promise.resolve([]));
 export async function getListing(id) {
   try { return await api("GET", `/properties/${id}`); }

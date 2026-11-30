@@ -5,6 +5,8 @@ import "./theme.css";
 import "./globals.css";
 import Logo from "@/components/Logo";
 import CompareTray from "@/components/CompareTray";
+import ScrollKeeper from "@/components/ScrollKeeper";
+import { SoundBoot } from "@/components/SoundBoot";
 import StepInCleanup from "@/components/StepInCleanup";
 import AppProvider from "@/components/AppProvider";
 import Header from "@/components/Header";
@@ -23,7 +25,7 @@ export default function RootLayout({ children }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         {/* Decides the intro mode BEFORE the page paints (full / short / none), so there is no flash. Details: components/Intro.js */}
-        <script dangerouslySetInnerHTML={{ __html: `(function(){try{var d=document.documentElement,s=sessionStorage;if(location.pathname!=="/"){s.setItem("aangan_intro_seen","1");return}if(/[?&]intro=1/.test(location.search)){d.dataset.intro="full";return}if(s.getItem("aangan_intro_seen"))return;d.dataset.intro=localStorage.getItem("aangan_visited")?"short":"full"}catch(e){}})()` }} />
+        <script dangerouslySetInnerHTML={{ __html: `(function(){try{var d=document.documentElement,s=sessionStorage;if(location.pathname==="/"&&!location.search){window.__homes=fetch("/api/properties",{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error("x");return r.json()})}if(location.pathname!=="/"){s.setItem("aangan_intro_seen","1");return}if(/[?&]intro=1/.test(location.search)){d.dataset.intro="full";g();return}if(s.getItem("aangan_intro_seen"))return;d.dataset.intro=localStorage.getItem("aangan_visited")?"short":"full";g()}catch(e){}function g(){var x=document.createElement("script");x.src="/vendor/gsap.min.js";x.async=true;document.head.appendChild(x)}})()` }} />
         {/* Fonts: Fraunces (headings), Plus Jakarta Sans (body), Mukta (Hindi). System fonts are the offline fallback. */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
@@ -38,6 +40,8 @@ export default function RootLayout({ children }) {
             <Header />
           </Suspense>
           <main id="app">{children}</main>
+          <ScrollKeeper />
+          <SoundBoot />
           <StepInCleanup />
           <CompareTray />
           <footer className="site-footer">
