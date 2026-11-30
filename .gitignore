@@ -50,3 +50,4 @@ node_modules/
 # separate git repos living inside this folder
 /aihackathon/
 /my-app/
+tools/out/

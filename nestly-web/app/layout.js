@@ -19,7 +19,7 @@ export default function RootLayout({ children }) {
     <html lang="en">
       <head>
         {/* 360° viewer (Pannellum) styles */}
-        <link rel="stylesheet" href="/vendor/pannellum.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/pannellum/2.5.6/pannellum.css" />
       </head>
       <body>
         <AppProvider>
@@ -38,7 +38,7 @@ export default function RootLayout({ children }) {
             <div className="foot-bottom"><span className="small">Sample listings, addresses and 360° rooms are demonstration data.</span> <InstallButton /></div>
           </footer>
         </AppProvider>
-        <Script src="/vendor/pannellum.js" strategy="afterInteractive" />
+        <Script src="https://cdnjs.cloudflare.com/ajax/libs/pannellum/2.5.6/pannellum.js" strategy="afterInteractive" />
       </body>
     </html>
   );

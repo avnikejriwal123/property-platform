@@ -2,8 +2,9 @@
 // Caches ONLY the app shell (pages' code, styles, icons). It NEVER touches:
 //   - requests to supabase.co / supabase.in (login, photos, data)
 //   - our own /api/ (live data)
+//   - tour and listing photos (they live on supabase.co, so they are never cached here)
 //   - anything that isn't a GET
-const VERSION = "next-v1";                    // change this on every release
+const VERSION = "next-v2";                    // change this on every release
 const CACHE = "nestly-next-" + VERSION;
 const SHELL = ["/", "/offline.html", "/manifest.webmanifest", "/vendor/pannellum.js", "/vendor/pannellum.css",
   "/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon-maskable-512.png", "/icons/apple-touch-icon.png"];

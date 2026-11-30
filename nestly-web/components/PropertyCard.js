@@ -39,6 +39,8 @@ export default function PropertyCard({ p, mode = "" }) {
           {p.furnishing && <span className="tag">{FURN_LABEL[p.furnishing]}</span>}
           <span className="tag tag-av">{availText(p)}</span>
           {p.verification_status && <VerifyBadge p={p} />}
+          {p.has_tour && <span className="tag tag-tour">🧭 Virtual tour</span>}
+          {p.is_demo && <span className="tag tag-demo">Demo listing</span>}
         </div>
         <p className="small muted sd">{shortDesc(p)}</p>
       </div>

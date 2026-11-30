@@ -17,7 +17,7 @@ export default function AppProvider({ children }) {
   const router = useRouter();
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);          // true once we know if someone is logged in
-  const [features, setFeatures] = useState({ stage1: false, panoramas: false });
+  const [features, setFeatures] = useState({ stage1: false, panoramas: false, visits: false, tours: false });
   const [savedIds, setSavedIds] = useState(new Set());
   const [compare, setCompareState] = useState([]);
   const [toastMsg, setToastMsg] = useState(null);

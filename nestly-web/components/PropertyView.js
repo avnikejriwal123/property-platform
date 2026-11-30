@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useApp } from "./AppProvider";
 import { VISIT_TYPE } from "./VisitInfo";
 import { VerifyBadge } from "./PropertyCard";
+import VirtualTour, { PixabayCredit, isPixabay } from "./VirtualTour";
 import { Tour, FloorPlan, Features, LocationBlock } from "./explore";
 import { Msg, Modal, Spinner, Val } from "./ui";
 import SlotPicker from "./SlotPicker";
@@ -12,7 +13,7 @@ import { api, getListing } from "@/lib/api";
 import { inr, priceText, offerLabel, TYPE_LABEL, FURN_LABEL, availText, configText, fmtDateTime, youtubeLink, friendlyError, PLACEHOLDER } from "@/lib/format";
 
 export default function PropertyView({ id }) {
-  const { user, ready, savedIds, toggleSaved, compare, toggleCompare, toast, requireLogin } = useApp();
+  const { user, ready, features, savedIds, toggleSaved, compare, toggleCompare, toast, requireLogin } = useApp();
   const [res, setRes] = useState(undefined), [images, setImages] = useState([]), [err, setErr] = useState(null);
   const [mainImg, setMainImg] = useState(0), [modal, setModal] = useState(null), [pubMsg, setPubMsg] = useState(null), [busy, setBusy] = useState(false);
 
@@ -68,7 +69,9 @@ export default function PropertyView({ id }) {
         <Msg kind="err" text={pubMsg} onRetry={togglePublish} />
       </>}
       <div className="detail-head"><h1>{p.title}</h1>
-        <div className="tags"><span className="tag">{offerLabel(p)}</span>{p.verification_status && <VerifyBadge p={p} />}<span className="tag tag-av">{availText(p)}</span></div>
+        <div className="tags"><span className="tag">{offerLabel(p)}</span>{p.verification_status && <VerifyBadge p={p} />}<span className="tag tag-av">{availText(p)}</span>
+          {p.is_demo && <span className="tag tag-demo">Demo listing</span>}</div>
+        {features.tours && p.has_tour && <p><a className="btn btn-gold" href="#tour" onClick={(e) => { e.preventDefault(); document.getElementById("tour").scrollIntoView({ behavior: "smooth" }); }}>🧭 Take virtual tour</a></p>}
         <p className="muted">📍 {loc}</p></div>
       <div className="gallery">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -77,9 +80,12 @@ export default function PropertyView({ id }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img key={i} src={u} className={i === mainImg ? "sel" : ""} alt={`Photo ${i + 1}`} onClick={() => setMainImg(i)} />
         ))}</div>
+        {photos.some(isPixabay) && <PixabayCredit />}
       </div>
       <div className="detail-cols"><div>
-        <section className="card sec"><h2>🧭 360° virtual tour</h2><Tour propertyId={p.id} /></section>
+        {features.tours && p.has_tour
+          ? <section className="card sec" id="tour"><h2>🧭 Virtual tour</h2><VirtualTour propertyId={p.id} photos={photos} /><PixabayCredit /></section>
+          : <section className="card sec"><h2>🧭 360° virtual tour</h2><Tour propertyId={p.id} /></section>}
         <section className="card sec"><h2>Property overview</h2>
           <div className="price-big">{priceText(p)}</div>{p.sale_price != null && <div className="muted">Also available to buy: <strong>{inr(p.sale_price)}</strong></div>}
           <dl className="facts-grid" style={{ marginTop: 14 }}>

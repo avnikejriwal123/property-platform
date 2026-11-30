@@ -90,7 +90,9 @@ export async function getFeatures() {
   // visit_events is only readable by logged-in users, so "permission denied" (42501) still means the table exists
   const ev = await sb.from("visit_events").select("id").limit(1);
   const visits = !ev.error || ev.error.code === "42501";
-  features = { stage1: !col.error, panoramas: !pano.error, visits };
+  const scenes = await sb.from("tour_scenes").select("id").limit(1);
+  const tourCols = await sb.from("properties_feed").select("has_tour, is_demo").limit(1);
+  features = { stage1: !col.error, panoramas: !pano.error, visits, tours: !scenes.error && !tourCols.error };
   featuresAt = Date.now();
   return features;
 }

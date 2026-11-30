@@ -56,6 +56,7 @@ r.get("/properties", handle(async (req, res) => {
   if (amenities.length) q = q.contains("amenities", amenities);                         // must have ALL selected
   if (f.available_by) q = q.lte("available_from", f.available_by);
   if (f.verified && feat.stage1) q = q.eq("verification_status", "verified");
+  if (f.has_tour && feat.tours) q = q.eq("has_tour", true);
   const rows = check(await q.order("created_at", { ascending: false }).limit(300)) || [];
   if (f.sort === "price_asc") rows.sort((a, b) => effectivePrice(a, mode) - effectivePrice(b, mode));
   else if (f.sort === "price_desc") rows.sort((a, b) => effectivePrice(b, mode) - effectivePrice(a, mode));
@@ -92,6 +93,12 @@ r.get("/properties/:id", handle(async (req, res) => {
 
 r.get("/properties/:id/images", handle(async (req, res) => {
   res.json(check(await req.sb.from("property_images").select("*").eq("property_id", req.params.id).order("sort_order")) || []);
+}));
+
+// Virtual-tour scenes (real photos, partial or full 360). [] when the table or the listing has none.
+r.get("/properties/:id/scenes", handle(async (req, res) => {
+  if (!(await getFeatures()).tours) return res.json([]);
+  res.json(check(await req.sb.from("tour_scenes").select("*").eq("property_id", req.params.id).order("sort_order")) || []);
 }));
 
 r.get("/properties/:id/panoramas", handle(async (req, res) => {

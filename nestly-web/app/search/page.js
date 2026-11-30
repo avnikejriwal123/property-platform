@@ -9,7 +9,7 @@ import { searchListings, toQuery } from "@/lib/api";
 import { TYPE_LABEL, FURN_LABEL, friendlyError } from "@/lib/format";
 
 const FILTER_AM = ["parking", "balcony", "lift", "swimming pool", "gym", "security", "pet friendly", "power backup", "garden", "clubhouse"];
-const KEYS = ["type", "q", "location", "property_type", "category", "price_min", "price_max", "bedrooms", "bathrooms", "area_min", "furnishing", "available_by", "verified", "sort"];
+const KEYS = ["type", "q", "location", "property_type", "category", "price_min", "price_max", "bedrooms", "bathrooms", "area_min", "furnishing", "available_by", "verified", "has_tour", "sort"];
 
 export default function SearchPage() {
   return <Suspense fallback={<div className="container"><Spinner /></div>}><Search /></Suspense>;
@@ -68,6 +68,7 @@ function Search() {
               {FILTER_AM.map((a) => <label key={a}><input type="checkbox" checked={draft.amenities.includes(a)} onChange={() => toggleAm(a)} /> {a}</label>)}</div></div>
             <div className="field"><label>Available by (rentals)</label><input type="date" value={draft.available_by} onChange={set("available_by")} /></div>
             {features.stage1 && <div className="field"><label className="inline"><input type="checkbox" checked={!!draft.verified} onChange={set("verified")} /> Verified listings only</label></div>}
+            {features.tours && <div className="field"><label className="inline"><input type="checkbox" checked={!!draft.has_tour} onChange={set("has_tour")} /> Has virtual tour</label></div>}
             <button className="btn" type="submit" style={{ width: "100%" }}>Apply filters</button>
             <button className="btn btn-ghost" type="button" style={{ width: "100%", marginTop: 8 }} onClick={() => go({ type: f.type, q: f.q })}>Clear</button>
           </form>
