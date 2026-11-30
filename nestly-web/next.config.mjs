@@ -16,8 +16,11 @@ function readConfig() {
   } catch { return {}; }
 }
 const cfg = readConfig();
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || cfg.url;
-const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_KEY || cfg.key;
+// Forgiving: a pasted address may have a trailing slash or a path like /rest/v1 (that breaks every request); keep only https://<project>.supabase.co
+const cleanUrl = (u) => { try { return new URL(String(u).trim().replace(/^["\']|["\']$/g, "")).origin; } catch { return u; } };
+const cleanKey = (k) => (k ? String(k).trim().replace(/^["\']|["\']$/g, "") : k);
+const SUPABASE_URL = cleanUrl(process.env.NEXT_PUBLIC_SUPABASE_URL || cfg.url);
+const SUPABASE_KEY = cleanKey(process.env.NEXT_PUBLIC_SUPABASE_KEY || cfg.key);
 if (/service_role|sb_secret_/i.test(SUPABASE_KEY || "")) throw new Error("Refusing to build: that is a SECRET key. Use the publishable key only.");
 
 /** @type {import('next').NextConfig} */

@@ -9,7 +9,9 @@ import { createClient } from "@supabase/supabase-js";
 // URL + PUBLISHABLE key come from environment variables (Vercel: Settings -> Environment Variables).
 // There is NO secret key anywhere in this app: Supabase's own Row Level Security protects the data.
 const cfg = () => {
-  const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_KEY;
+  let url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_KEY;
+  try { url = new URL(String(url).trim()).origin; } catch {}            // forgiving: drop a trailing slash or a pasted /rest/v1
+  if (key) key = String(key).trim().replace(/^["']|["']$/g, "");
   if (!url || !key) throw new ApiError(500, "Server setup is incomplete (Supabase address or key is missing).");
   if (/service_role|sb_secret_/i.test(key)) throw new ApiError(500, "Refusing to run: that is a SECRET key. Use the publishable key only.");
   return { url, key };
