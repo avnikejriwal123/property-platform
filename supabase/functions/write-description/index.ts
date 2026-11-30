@@ -39,7 +39,7 @@ Deno.serve(async (req) => {
     const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${acct}/ai/run/${MODEL}`, {
       method: "POST", headers: { Authorization: `Bearer ${cft}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(30_000),
       body: JSON.stringify({ max_tokens: 220, temperature: 0.4, messages: [
-        { role: "system", content: "You write calm, honest property listing descriptions for an Indian home marketplace. Write ONE paragraph of about 80 words in plain text. Use ONLY the facts you are given: never invent views, nearby places, renovations, prices or amenities. No exclamation marks, no hype words like stunning or luxurious, no emojis. Write in a friendly, factual tone." },
+        { role: "system", content: "You write calm, honest property listing descriptions for an Indian home marketplace. Write ONE paragraph of between 75 and 90 words in plain text. Use ONLY the facts you are given: never invent views, nearby places, renovations, prices or amenities. No exclamation marks, no hype words like stunning or luxurious, no emojis. Write in a friendly, factual tone." },
         { role: "user", content: facts.map(([k, v]) => `${k}: ${v}`).join("\n") }] }),
     });
     const out = await r.json().catch(() => null);

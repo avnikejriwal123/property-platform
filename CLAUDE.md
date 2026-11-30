@@ -37,6 +37,11 @@
 - ALL colours, fonts, spacing, radius and motion live in `nestly-web/app/theme.css` (change the 5 `--c-*` palette lines to re-theme). `node tools/contrast-check.mjs` verifies WCAG AA for the colour pairs.
 - Intro: `components/Intro.js` (+ the tiny script in `app/layout.js` `<head>` that picks full/short/none). `?intro=1` forces the full intro. Step-in arch transition: `lib/stepIn.js`.
 
+## Seller verification (Part 4, DEMO)
+- Wizard in `nestly-web/components/ListingForm.js`; documents go to the PRIVATE `owner-documents` bucket (`<user id>/<request id>/<file>`). Checks run in the browser (`lib/verifyDocs.js`, pdf.js); only pass/fail/manual results are stored, never text or ID numbers.
+- Only `private.finish_verification` (via `public.submit_verification_result`) can set a request verified / `owners.verification_status = 'demo_verified'`. Always label it "Demo verification, not a legal check".
+- Edge Function `write-description` (20/day/user, counted in `ai_usage`); the browser calls `/api/seller/write-description`.
+
 ## Versioning
 - After each working version, commit to git and tag it (v0, v1, v2, ...).
 
