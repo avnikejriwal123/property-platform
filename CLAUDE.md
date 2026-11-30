@@ -45,6 +45,9 @@
 - Only `private.finish_verification` (via `public.submit_verification_result`) can set a request verified / `owners.verification_status = 'demo_verified'`. Always label it "Demo verification, not a legal check".
 - Edge Function `write-description` (20/day/user, counted in `ai_usage`); the browser calls `/api/seller/write-description`.
 
+## Sound
+- Real CC0 recordings ONLY (no synthesised sounds). See `docs/SOUNDS.md`; test page `/sounds.html`. Only the intro sounds + 3 UI sounds (tok+whoosh, chime, bell) exist; everything else is silent.
+
 ## Versioning
 - After each working version, commit to git and tag it (v0, v1, v2, ...).
 

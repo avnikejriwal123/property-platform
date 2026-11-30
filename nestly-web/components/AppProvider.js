@@ -14,6 +14,9 @@ export function defaultName(user) {
   return (user && user.user_metadata && user.user_metadata.name) || ((user && user.email) || "User").split("@")[0];
 }
 
+// the intro says "Welcome back, <first name>" to returning logged-in visitors
+function rememberName(u) { try { if (u) localStorage.setItem("aangan_name", defaultName(u).split(/[ .]/)[0].replace(/^./, (c) => c.toUpperCase())); else localStorage.removeItem("aangan_name"); } catch {} }
+
 export default function AppProvider({ children }) {
   const router = useRouter();
   const [user, setUser] = useState(null);
@@ -43,12 +46,12 @@ export default function AppProvider({ children }) {
     try { setCompareState(JSON.parse(localStorage.getItem(COMPARE_KEY) || "[]")); } catch {}
     supabase.auth.getSession().then(({ data }) => {
       const u = data.session ? data.session.user : null;
-      setUser(u); setReady(true); loadSaved(u);
+      setUser(u); setReady(true); loadSaved(u); rememberName(u);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       const u = session ? session.user : null;
       // don't call Supabase directly inside this callback; do it on the next tick
-      setTimeout(() => { setUser(u); setReady(true); loadSaved(u); }, 0);
+      setTimeout(() => { setUser(u); setReady(true); loadSaved(u); rememberName(u); }, 0);
     });
     return () => sub.subscription.unsubscribe();
   }, [loadSaved]);

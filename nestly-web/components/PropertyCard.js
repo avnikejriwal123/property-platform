@@ -4,7 +4,7 @@ import LQIP from "@/lib/lqip.json";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import EmptyState from "./EmptyState";
-import { stepIn } from "@/lib/stepIn";
+import { morphOpen } from "@/lib/stepIn";
 import { sfx } from "@/lib/sound";
 import { useApp } from "./AppProvider";
 import { inr, priceText, bedsBaths, friendlyError, PLACEHOLDER } from "@/lib/format";
@@ -29,7 +29,7 @@ const TourIcon = () => <svg className="spin-icon" width="14" height="14" viewBox
 
 export default function PropertyCard({ p, mode = "", photos, index = 0 }) {
   const { savedIds, toggleSaved, compare, toggleCompare, toast, requireLogin } = useApp();
-  const router = useRouter(), strip = useRef(null), [slide, setSlide] = useState(0);
+  const router = useRouter(), strip = useRef(null), wrap = useRef(null), [slide, setSlide] = useState(0);
   const saved = savedIds.has(p.id), href = `/property/${p.id}`, featured = p.featured_rank != null;
   const imgs = (photos && photos.length ? photos : [p.cover_image_url || PLACEHOLDER]).slice(0, 4);
   // Hovering or touching a card warms up its page and photos, so "Step in" opens instantly
@@ -48,12 +48,13 @@ export default function PropertyCard({ p, mode = "", photos, index = 0 }) {
   function open(e) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
     e.preventDefault(); sfx.stepIn();
-    stepIn(strip.current, imgs[slide] || imgs[0], () => router.push(href));
+    try { sessionStorage.setItem("aangan_last_card", p.id); } catch {}
+    morphOpen(wrap.current, imgs[slide] || imgs[0], () => router.push(href));
   }
   const badges = [p.has_tour && "tour", (p.owner_verified || p.verification_status === "verified") && "verified"].filter(Boolean).slice(0, 2);
   return (
     <article className={"pcard rise" + (featured ? " featured" : "")} style={{ "--i": Math.min(index, 14) }} data-id={p.id} onPointerEnter={warm} onTouchStart={warm}>
-      <div className="strip-wrap">
+      <div className="strip-wrap" ref={wrap}>
         <div className="strip" ref={strip} onScroll={(e) => setSlide(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
           {imgs.map((u, i) => (
             <Link key={i} href={href} onClick={open} className="slide" aria-label={i ? `Photo ${i + 1} of ${p.title}` : `Open ${p.title}`} tabIndex={i ? -1 : 0}>

@@ -9,12 +9,13 @@ import Visualizer from "./Visualizer";
 import EmptyState from "./EmptyState";
 import { stepIn } from "@/lib/stepIn";
 import { sfx } from "@/lib/sound";
+import { downloadIcs } from "@/lib/calendar";
 import VirtualTour, { PixabayCredit, isPixabay } from "./VirtualTour";
 import { Tour, FloorPlan, Features, LocationBlock } from "./explore";
 import { Msg, Modal, Spinner, Val } from "./ui";
 import SlotPicker from "./SlotPicker";
 import { api, getListing } from "@/lib/api";
-import { inr, priceText, offerLabel, TYPE_LABEL, FURN_LABEL, availText, configText, fmtDateTime, youtubeLink, friendlyError, PLACEHOLDER } from "@/lib/format";
+import { inr, priceText, offerLabel, TYPE_LABEL, FURN_LABEL, availText, configText, fmtDateTime, emiMonthly, perDay, youtubeLink, friendlyError, PLACEHOLDER } from "@/lib/format";
 
 export default function PropertyView({ id }) {
   const { user, ready, features, savedIds, toggleSaved, compare, toggleCompare, toast, requireLogin } = useApp();
@@ -81,7 +82,7 @@ export default function PropertyView({ id }) {
             <Link className="btn btn-small btn-ghost" href="/seller">Dashboard</Link></span></div>
         <Msg kind="err" text={pubMsg} onRetry={togglePublish} />
       </>}
-      <div className="detail-head"><h1>{p.title}</h1>
+      <div className="detail-head late" style={{ "--j": 0 }}><h1>{p.title}</h1>
         <div className="tags"><span className="tag">{offerLabel(p)}</span>{p.verification_status && <VerifyBadge p={p} />}<span className="tag tag-av">{availText(p)}</span>
           {p.is_demo && <span className="tag tag-demo">Demo listing</span>}</div>
         {p.featured_rank != null && <p><a className="btn btn-ghost" href="#visualize" onClick={(e) => { e.preventDefault(); go("visualize", true); }}>✨ Visualize this home</a></p>}
@@ -89,19 +90,21 @@ export default function PropertyView({ id }) {
         <p className="muted">📍 {loc}</p></div>
       <div className="gallery">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="main" src={photos[mainImg] || PLACEHOLDER} alt={`Main photo of ${p.title}`} />
+        <img className="main" style={{ viewTransitionName: "prop-hero" }} src={photos[mainImg] || PLACEHOLDER} alt={`Main photo of ${p.title}`} onLoad={() => window.__vtResolve && window.__vtResolve()} />
         <div className="thumbs">{photos.map((u, i) => (
           // eslint-disable-next-line @next/next/no-img-element
           <img key={i} src={u} className={i === mainImg ? "sel" : ""} alt={`Photo ${i + 1}`} onClick={() => setMainImg(i)} />
         ))}</div>
         {photos.some(isPixabay) ? <PixabayCredit /> : p.is_demo && <p className="small muted credit">Photos are illustrative and may include artist renderings.</p>}
       </div>
-      <div className="detail-cols"><div>
+      <div className="detail-cols late" style={{ "--j": 2 }}><div>
         <div className="ptabs" role="tablist" aria-label="Property sections" id="prop-tabs">
           {tabs.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={"ptab" + (tab === k ? " on" : "")} onClick={() => go(k)}>{label}</button>)}
         </div>
         {tab === "overview" && <section className="card sec"><h2>Property overview</h2>
-          <div className="price-big">{priceText(p)}</div>{p.sale_price != null && <div className="muted">Also available to buy: <strong>{inr(p.sale_price)}</strong></div>}
+          <div className="price-big">{priceText(p)}</div>
+          {p.listing_type === "rent" && <div className="small muted">about {inr(perDay(p.price))} a day</div>}
+          {(p.listing_type !== "rent" || p.sale_price != null) && <div className="small muted" title="Estimate only: 8.5% interest, 20 years, 20% down payment">Estimated EMI about {inr(emiMonthly(p.listing_type !== "rent" ? p.price : p.sale_price))}/month <span>(estimate: 8.5% interest, 20 years, 20% down)</span></div>}{p.sale_price != null && <div className="muted">Also available to buy: <strong>{inr(p.sale_price)}</strong></div>}
           <dl className="facts-grid" style={{ marginTop: 14 }}>
             <Fact k="Listing">{offerLabel(p)}</Fact>
             <Fact k="Category"><Val v={p.category ? p.category.charAt(0).toUpperCase() + p.category.slice(1) : null} /></Fact>
@@ -132,6 +135,8 @@ export default function PropertyView({ id }) {
           <button className="btn btn-ghost" onClick={() => { const r = toggleCompare(p.id); if (r !== null) { sfx.compare(r); toast(r ? "Added to compare" : "Removed from compare"); } }}>{compare.includes(p.id) ? "✓ In compare list" : "+ Compare"}</button>
           <button className="btn btn-soft" onClick={() => requireLogin("Log in to send an enquiry.") && setModal("enq")}>✉ Enquire</button>
           <button className={"btn " + (features.tours && p.has_tour ? "btn-soft" : "")} onClick={() => requireLogin("Log in to schedule a visit.") && setModal("visit")}>📅 Schedule a Visit</button>
+          <a className="btn btn-ghost" target="_blank" rel="noopener noreferrer" href={"https://wa.me/?text=" + encodeURIComponent(`Take a look at this home on Aangan: ${p.title}, ${priceText(p)}${loc ? " · " + loc : ""}\n${typeof window !== "undefined" ? window.location.origin + "/property/" + p.id : ""}`)}>Share on WhatsApp</a>
+          <button className="btn btn-ghost" onClick={async () => { try { await navigator.clipboard.writeText(window.location.origin + "/property/" + p.id); toast("Link copied"); } catch { toast("Couldn't copy. Long-press the address bar to copy.", true); } }}>Copy link</button>
           <small className="muted">Seller contact details are shared only after you enquire or book.</small>
         </div>}
       </div>
@@ -190,6 +195,7 @@ function VisitModal({ p, onClose }) {
         <div className="field"><label>Note for the seller (optional)</label><input maxLength={500} value={vnote} onChange={(e) => setVnote(e.target.value)} placeholder="e.g. I'll come with my family" /></div></>}
       {msg && <Msg kind={msg.kind} text={msg.text} onRetry={msg.retry ? book : undefined} />}
       {!done && <button className="btn" style={{ marginTop: 8 }} disabled={busy} onClick={book}>Request visit</button>}
+      {done && iso && <button className="btn btn-ghost" style={{ marginTop: 8 }} onClick={() => downloadIcs({ title: "Home visit: " + p.title, startIso: iso, location: [p.address, p.locality, p.city].filter(Boolean).join(", "), description: "Visit requested on Aangan. Status: requested." })}>📅 Add to calendar</button>}
     </Modal>
   );
 }

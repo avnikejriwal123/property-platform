@@ -26,7 +26,7 @@ function Favourites() {
   const shown = rows ? rows.filter((r) => savedIds.has(r.id)) : null;              // un-hearted ones disappear
   return (
     <div className="container"><h2>My favourites</h2>
-      {err ? <Msg kind="err" text={"Couldn't load favourites: " + err} onRetry={load} /> : !shown ? <Spinner /> : <CardList rows={shown} empty="No favourites yet. Tap the ♡ on a property to save it." />}
+      {err ? <Msg kind="err" text={"Couldn't load favourites: " + err} onRetry={load} /> : !shown ? <Spinner /> : <CardList rows={shown} empty="Your aangan is waiting for its first home." />}
     </div>
   );
 }

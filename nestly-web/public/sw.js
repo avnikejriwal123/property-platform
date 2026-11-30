@@ -4,7 +4,7 @@
 //   - our own /api/ (live data)
 //   - tour and listing photos (they live on supabase.co, so they are never cached here)
 //   - anything that isn't a GET
-const VERSION = "next-v4";                    // change this on every release
+const VERSION = "next-v5";                    // change this on every release
 const CACHE = "nestly-next-" + VERSION;
 const SHELL = ["/", "/offline.html", "/manifest.webmanifest", "/vendor/pannellum.js", "/vendor/pannellum.css",
   "/icons/icon.svg", "/vendor/gsap.min.js", ...["far", "mid", "rays", "wall", "leaf-l", "leaf-r", "toran"].flatMap((n) => [`/intro/${n}-1x.webp`, `/intro/${n}-2x.webp`]), "/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon-maskable-512.png", "/icons/apple-touch-icon.png"];

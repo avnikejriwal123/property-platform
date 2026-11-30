@@ -1,0 +1,9 @@
+import { chromium } from "playwright"; import path from "node:path";
+const exe = path.join(process.env.HOME, "Library/Caches/ms-playwright/chromium-1148/chrome-mac/Chromium.app/Contents/MacOS/Chromium");
+const b = await chromium.launch({ executablePath: exe, headless: false, args: ["--headless=new"] });
+const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); const p = await ctx.newPage();
+p.on("pageerror", (e) => console.log("pageerror", String(e).slice(0, 200)));
+await p.goto("http://localhost:3002/?intro=1"); await p.waitForSelector(".intro.gate", { timeout: 15000 }); console.log("gate", JSON.stringify(await p.evaluate(() => ({ t: window.__aanganIntro.tl.time(), paused: window.__aanganIntro.tl.paused(), dur: window.__aanganIntro.tl.duration(), ready: document.querySelector(".intro").dataset.ready }))));
+await p.evaluate(() => (() => { const tl = window.__aanganIntro.tl; tl.pause(); tl.time(4.05, true); return tl.time(); })()); console.log("seeked", JSON.stringify(await p.evaluate(() => { const i = document.querySelector(".intro"), cs = getComputedStyle(i); return { cls: document.documentElement.className, introCls: i.className, display: cs.display, op: cs.opacity, tl: window.__aanganIntro.tl.time(), tlp: window.__aanganIntro.tl.paused() }; }))); await p.waitForTimeout(700); console.log("after 700ms", JSON.stringify(await p.evaluate(() => ({ cls: document.documentElement.className, op: getComputedStyle(document.querySelector(".intro")).opacity, t: window.__aanganIntro.tl.time(), paused: window.__aanganIntro.tl.paused() }))));
+const t = Date.now(); try { await p.screenshot({ path: "/tmp/dbg.png", timeout: 15000 }); console.log("shot ok", Date.now() - t); } catch (e) { console.log("shot fail", String(e).slice(0, 150)); }
+await b.close();

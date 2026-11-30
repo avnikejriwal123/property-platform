@@ -603,3 +603,48 @@ html:not(.intro-on) .plate { display: none; }
 .check-pills { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; padding: 0; }
 .check-pills li { font-size: .85rem; padding: 3px 10px; border-radius: 99px; background: var(--secondary-tint); color: var(--secondary-ink); }
 .check-pills li.pill-fail, .check-pills li.pill-manual { background: var(--primary-tint); color: var(--primary-ink); }
+
+/* ---- intro: time-of-day light, glint, diya, skip fade-in ---- */
+.intro .tod { position: absolute; inset: 0; pointer-events: none; }
+html[data-tod="morning"] .intro .tod { background: linear-gradient(180deg, rgba(200,222,255,.30), rgba(255,255,255,.05) 60%); }
+html[data-tod="afternoon"] .intro .tod { background: linear-gradient(180deg, rgba(255,214,150,.18), rgba(255,190,110,.10)); }
+html[data-tod="dusk"] .intro .tod { background: radial-gradient(120% 70% at 50% 100%, rgba(255,128,70,.34), rgba(110,60,120,.26) 70%); }
+.intro .plate { overflow: hidden; }
+.intro .glint { position: absolute; top: 0; bottom: 0; left: 0; width: 30%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.55), transparent); transform: translateX(-140%); pointer-events: none; }
+.intro .diya { display: none; position: absolute; right: 3cqw; top: 2.4cqw; width: 6cqw; height: 6cqw; }
+html[data-tod="dusk"] .intro .diya { display: block; }
+.intro-skip { opacity: 0; }
+.intro.reduce .intro-skip { display: none; }
+.greeting { margin: 14px 4px 0; color: var(--primary-ink); font-family: var(--font-head); font-style: italic; font-size: 1.1rem; min-height: 1.6em; }
+html[data-tod="morning"] .hero { background: linear-gradient(180deg, #F4F6F8 0%, var(--bg) 70%); }
+html[data-tod="afternoon"] .hero { background: linear-gradient(180deg, #FBF1E0 0%, var(--bg) 70%); }
+html[data-tod="dusk"] .hero { background: linear-gradient(180deg, #F6E4D6 0%, #F1E4DF 45%, var(--bg) 90%); }
+
+/* rangoli loader: the petals draw themselves */
+.spinner { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.rangoli { color: var(--c-primary); }
+.rangoli ellipse { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.6s var(--ease) infinite alternate both; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+
+/* ---- opening a property: the card photo morphs into the page's top photo (View Transitions) ---- */
+::view-transition-group(prop-hero) { animation-duration: .6s; animation-timing-function: cubic-bezier(.65, .05, .36, 1); overflow: clip; animation-name: -ua-view-transition-group-anim-prop-hero, vt-radius-in; }
+html.vt-back::view-transition-group(prop-hero) { animation-name: -ua-view-transition-group-anim-prop-hero, vt-radius-out; }
+::view-transition-old(prop-hero), ::view-transition-new(prop-hero) { height: 100%; width: 100%; object-fit: cover; animation-duration: .6s; animation-timing-function: cubic-bezier(.65, .05, .36, 1); }
+@keyframes vt-radius-in { from { border-radius: 50% 50% 0 0 / 38% 38% 0 0; } to { border-radius: 12px; } }
+@keyframes vt-radius-out { from { border-radius: 12px; } to { border-radius: 50% 50% 0 0 / 38% 38% 0 0; } }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .3s; }
+/* the rest of the listing page fades and slides up a moment after the photo lands, in a soft stagger */
+html.vt-active:not(.vt-back) .late { animation: late-rise .5s var(--ease) both; animation-delay: calc(.7s + var(--j, 0) * .09s); }
+@keyframes late-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { html.vt-active .late { animation: none; } ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .01ms !important; } }
+
+/* compare: best value per row, gently highlighted */
+td.best { background: var(--secondary-tint); }
+.best-tag { margin-left: 8px; font-size: .75rem; font-weight: 700; color: var(--secondary-ink); text-transform: uppercase; letter-spacing: .04em; }
+/* recently viewed */
+.recent { margin: 0 0 var(--space-5); }
+.recent h2 { font-size: 1.2rem; }
+.recent-row { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x proximity; }
+.recent-card { flex: 0 0 170px; display: flex; flex-direction: column; gap: 2px; text-decoration: none; color: var(--ink); scroll-snap-align: start; }
+.recent-img { aspect-ratio: 4 / 3; border-radius: 12px 12px 12px 12px; background: var(--c-surface) center / cover no-repeat; margin-bottom: 4px; }
+.recent-card b { font-weight: 700; } .recent-card .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -55,3 +55,11 @@ export function friendlyError(err) {
 }
 
 export const PLACEHOLDER = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="#dcd7cb"/><text x="300" y="210" font-size="26" text-anchor="middle" fill="#8a8575" font-family="sans-serif">No photo</text></svg>');
+
+// ---- price helpers (estimates only) ----
+// EMI for a home loan: 20% down payment, 8.5% a year, 20 years
+export function emiMonthly(price) {
+  const loan = Number(price) * 0.8, r = 0.085 / 12, n = 240;
+  return Math.round((loan * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1));
+}
+export const perDay = (rent) => Math.round(Number(rent) / 30);

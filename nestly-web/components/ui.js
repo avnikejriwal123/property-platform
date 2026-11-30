@@ -35,4 +35,13 @@ export function Val({ v, suffix = "" }) {
   return <>{v}{suffix}</>;
 }
 
-export const Spinner = ({ text = "Loading…" }) => <div className="spinner">{text}</div>;
+// A small rangoli that draws itself while something loads
+export const Spinner = ({ text = "Loading…" }) => (
+  <div className="spinner" role="status" aria-label={text}>
+    <svg className="rangoli" width="56" height="56" viewBox="0 0 60 60" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+      {Array.from({ length: 8 }, (_, i) => <ellipse key={i} cx="30" cy="30" rx="5" ry="14" transform={`rotate(${i * 45} 30 30) translate(0 -9)`} pathLength="1" style={{ animationDelay: i * 0.12 + "s" }} />)}
+      <circle cx="30" cy="30" r="3" fill="var(--c-primary)" stroke="none" />
+    </svg>
+    <div className="small muted">{text}</div>
+  </div>
+);

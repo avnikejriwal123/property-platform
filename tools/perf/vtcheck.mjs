@@ -1,0 +1,14 @@
+import { chromium } from "playwright"; import path from "node:path";
+const exe = path.join(process.env.HOME, "Library/Caches/ms-playwright/chromium-1148/chrome-mac/Chromium.app/Contents/MacOS/Chromium");
+const b = await chromium.launch({ executablePath: exe, headless: false, args: ["--headless=new"] });
+const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } }); await ctx.addInitScript(() => { try { sessionStorage.setItem("aangan_intro_seen", "1"); } catch {} });
+const p = await ctx.newPage(); p.on("pageerror", (e) => console.log("pageerror", String(e).slice(0, 160)));
+await p.goto("http://localhost:3002/"); await p.waitForSelector(".pcard img.ld", { timeout: 20000 }); await p.waitForTimeout(600);
+await p.evaluate(() => { window.__vt = []; const o = document.startViewTransition.bind(document); document.startViewTransition = (cb) => { const t = performance.now(); const vt = o(cb); vt.finished.then(() => window.__vt.push(["done", Math.round(performance.now() - t)])).catch((e) => window.__vt.push(["err", String(e)])); window.__vt.push(["start"]); return vt; }; });
+await p.evaluate(() => window.scrollTo(0, 650)); await p.waitForTimeout(500); const y0 = await p.evaluate(() => Math.round(scrollY));
+await p.click(".pcard:nth-child(5) .actions a"); await p.waitForFunction(() => location.pathname.startsWith("/property/"), null, { timeout: 8000 }); await p.waitForTimeout(1800);
+const mid = await p.evaluate(() => ({ path: location.pathname.slice(0, 18), vt: window.__vt, heroName: getComputedStyle(document.querySelector(".gallery .main")).viewTransitionName, lateAnim: getComputedStyle(document.querySelector(".detail-head")).animationName }));
+await p.goBack(); await p.waitForFunction(() => location.pathname === "/", null, { timeout: 8000 }); await p.waitForTimeout(2200);
+const back = await p.evaluate(() => ({ path: location.pathname, y: Math.round(scrollY), vt: window.__vt }));
+console.log(JSON.stringify({ y0, mid, back }));
+await b.close();
