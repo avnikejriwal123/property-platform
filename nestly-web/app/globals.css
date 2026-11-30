@@ -347,3 +347,9 @@ label.inline { display: inline-flex; gap: 8px; align-items: center; font-weight:
 .langs button { border: 0; background: transparent; font: inherit; font-size: .9rem; padding: 0 14px; min-height: 44px; cursor: pointer; color: var(--ink); }
 .langs button.on { background: var(--green); color: #fff; }
 .hint { text-align: center; margin: -24px 0 24px; display: flex; gap: 12px; justify-content: center; align-items: center; flex-wrap: wrap; }
+
+/* "Try saying…" suggestions */
+.try { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; align-items: center; justify-content: center; }
+.try-chip { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 8px 14px; min-height: 44px; font: inherit; font-size: .92rem; color: var(--ink); cursor: pointer; text-align: left; }
+.try-chip:hover { background: #f4f1ea; }
+.container > .searchwrap .try { justify-content: flex-start; }

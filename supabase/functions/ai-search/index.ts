@@ -34,33 +34,37 @@ async function getPlaces(apikey: string): Promise<Place[]> {
 // ---- one-day cache for identical searches (per running instance) ----
 const cache = new Map<string, { exp: number; filters: unknown }>();
 
-const SYSTEM = (places: Place[]) => `You turn a home-search request into JSON filters for an Indian property site. The request may be English, Hindi (Devanagari) or Hinglish.
-Return ONLY a JSON object using these keys (omit a key if the user did not say it):
-- listing_type: "rent" or "sale". kiraye pe / kiraya / rent / lease = rent. khareedna / kharidna / buy / sale / bechna = sale.
-- city, locality: use the exact spelling from this list of places we have: ${JSON.stringify(places.slice(0, 80))}. Bangalore = Bengaluru. "Indiranagar mein" = locality Indiranagar.
-- property_type: apartment (flat, apartment), independent_house (house, bungalow), villa, plot.
-- bedrooms_min: integer (2BHK = 2, studio = 0).
-- bathrooms_min: integer.
-- price_min, price_max: rupees as plain numbers. 50k = 50000, 50 hazaar = 50000, 1 lakh = 100000, 80 lakh = 8000000, 1.5 crore = 15000000. "X tak", "under X", "within X", "budget X" = price_max. "above X" = price_min.
-- furnishing: "unfurnished", "semi_furnished" or "fully_furnished" (furnished = fully_furnished).
-- amenities: array from ${JSON.stringify(AMENITIES)}.
-- has_tour: true if they want a virtual tour.
-- sort: "price_asc" (sasta, cheapest, low price), "price_desc" (most expensive, mehenga), "newest", otherwise omit.
-Never invent values. Output JSON only, no words.`;
+const SYSTEM = (places: Place[]) => `You extract home-search filters from one request on an Indian property site. The request may be English, Hindi (Devanagari) or Hinglish.
+Return ONLY a JSON object with EXACTLY these keys. Use null for every key the person did NOT clearly ask for. NEVER guess, never fill in defaults, never add a filter "to be helpful". When unsure, use null.
+- listing_type: "rent" (kiraye pe, kiraya, rent, lease) or "sale" (khareedna, kharidna, buy, sale). null if they did not say.
+- city, locality: spelling from this list of places we have: ${JSON.stringify(places.slice(0, 80))}. Bangalore = Bengaluru. null if no place is named.
+- property_type: "apartment" (flat, apartment, penthouse, builder floor), "independent_house" (house, bungalow, kothi), "villa", "plot". The bare words "ghar", "home", "property" are NOT a type: use null.
+- bedrooms_min: integer (2BHK = 2, studio = 0) or null.
+- bathrooms_min: integer or null.
+- price_min, price_max: rupees as plain numbers (50k / 50 hazaar = 50000, 80 lakh = 8000000, 1.5 crore = 15000000). "tak", "under", "within" = price_max. "above" = price_min. null if no price.
+- furnishing: only if they said furnished / unfurnished / semi / khaali: "fully_furnished", "semi_furnished" or "unfurnished". Otherwise null.
+- amenities: only amenities they named, from ${JSON.stringify(AMENITIES)}. Otherwise null.
+- has_tour: true ONLY if they said tour / virtual / 360 / "andar se dekhna". Otherwise null.
+- sort: "price_asc" (sasta, cheapest), "price_desc" (mehenga, most expensive), "newest" only if they said so. Otherwise null.
 
-const SCHEMA = {
-  type: "object",
-  properties: {
-    listing_type: { type: "string" }, city: { type: "string" }, locality: { type: "string" }, property_type: { type: "string" },
-    bedrooms_min: { type: "integer" }, bathrooms_min: { type: "integer" }, price_min: { type: "number" }, price_max: { type: "number" },
-    furnishing: { type: "string" }, amenities: { type: "array", items: { type: "string" } }, has_tour: { type: "boolean" }, sort: { type: "string" },
-  },
-};
+Examples (the person never said what is null):
+"2BHK in Delhi for rent under 50k" -> {"listing_type":"rent","city":"Delhi","locality":null,"property_type":null,"bedrooms_min":2,"bathrooms_min":null,"price_min":null,"price_max":50000,"furnishing":null,"amenities":null,"has_tour":null,"sort":null}
+"villa in Bangalore" -> {"listing_type":null,"city":"Bengaluru","locality":null,"property_type":"villa","bedrooms_min":null,"bathrooms_min":null,"price_min":null,"price_max":null,"furnishing":null,"amenities":null,"has_tour":null,"sort":null}
+"sasta flat Mumbai mein" -> {"listing_type":null,"city":"Mumbai","locality":null,"property_type":"apartment","bedrooms_min":null,"bathrooms_min":null,"price_min":null,"price_max":null,"furnishing":null,"amenities":null,"has_tour":null,"sort":"price_asc"}
+"3 bhk khareedna hai Bangalore, 4 crore tak" -> {"listing_type":"sale","city":"Bengaluru","locality":null,"property_type":null,"bedrooms_min":3,"bathrooms_min":null,"price_min":null,"price_max":40000000,"furnishing":null,"amenities":null,"has_tour":null,"sort":null}
+"Indiranagar mein furnished flat kiraye pe" -> {"listing_type":"rent","city":"Bengaluru","locality":"Indiranagar","property_type":"apartment","bedrooms_min":null,"bathrooms_min":null,"price_min":null,"price_max":null,"furnishing":"fully_furnished","amenities":null,"has_tour":null,"sort":null}
+"virtual tour wala ghar" -> {"listing_type":null,"city":null,"locality":null,"property_type":null,"bedrooms_min":null,"bathrooms_min":null,"price_min":null,"price_max":null,"furnishing":null,"amenities":null,"has_tour":true,"sort":null}
+"flat with parking and gym in Pune" -> {"listing_type":null,"city":"Pune","locality":null,"property_type":"apartment","bedrooms_min":null,"bathrooms_min":null,"price_min":null,"price_max":null,"furnishing":null,"amenities":["parking","gym"],"has_tour":null,"sort":null}
+"homes" -> {"listing_type":null,"city":null,"locality":null,"property_type":null,"bedrooms_min":null,"bathrooms_min":null,"price_min":null,"price_max":null,"furnishing":null,"amenities":null,"has_tour":null,"sort":null}
+Output JSON only, no words.`;
+
+const SCHEMA = { type: "object" };   // free-form object; every value is checked by validate() and grounded() below
 
 // ---- check the model's answer against allowed values; drop anything unknown ----
 function validate(raw: any, places: Place[]) {
   const out: Record<string, unknown> = {};
   if (!raw || typeof raw !== "object") return out;
+  raw = Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length)));
   const str = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 60) : "");
   const int = (v: unknown, lo: number, hi: number) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
   const money = (v: unknown) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 && n <= 1e10 ? n : null; };
@@ -91,10 +95,20 @@ function priceFromText(text: string) {
   const re = /(\d+(?:\.\d+)?)\s*(k|hazaar|hazar|thousand|lakhs?|lacs?|crores?|cr|karod)\b/g;
   const out: { min?: number; max?: number } = {};
   let m;
-  while ((m = re.exec(t))) {
+  // plain numbers of 4+ digits ("50000", "50,000") count too
+  const plain = /(?<![\d.])(\d{4,9})(?![\d.]*\s*(?:k|hazaar|hazar|thousand|lakh|lakhs|lac|lacs|crore|crores|cr|karod|sq|sqft))/g;
+  const unitRe = re;
+  while ((m = unitRe.exec(t))) {
     const v = Math.round(parseFloat(m[1]) * UNITS[m[2]]);
     const before = t.slice(Math.max(0, m.index - 14), m.index), after = t.slice(re.lastIndex, re.lastIndex + 12);
     if (/(above|over|more than|at least|min|se zyada|se jyada|se upar)\s*$/.test(before) || /^\s*(se zyada|se jyada|se upar|plus|\+)/.test(after)) out.min = v; else out.max = v;
+  }
+  if (out.min === undefined && out.max === undefined) {
+    let pm;
+    while ((pm = plain.exec(t))) {
+      const v = parseInt(pm[1], 10), before = t.slice(Math.max(0, pm.index - 14), pm.index);
+      if (/(above|over|more than|at least|min)\s*$/.test(before)) out.min = v; else out.max = v;
+    }
   }
   return out;
 }
@@ -104,6 +118,37 @@ function sortFromText(text: string) {
   if (/\b(mehenga|mehnga|mahanga|expensive|costliest|highest price|most expensive)\b/.test(t)) return "price_desc";
   if (/\b(newest|latest|naya|naye|new listings?)\b/.test(t)) return "newest";
   return null;
+}
+
+// SAFETY CHECK after the AI answers: drop any filter whose words are not in what the person said.
+function grounded(f: Record<string, unknown>, text: string) {
+  const t = text.toLowerCase(), deva = /[\u0900-\u097F]/.test(text);
+  const drop = (k: string) => delete f[k];
+  if (f.listing_type === "rent" && !/rent|kiray|lease|किराय|किराए|लीज/.test(t)) drop("listing_type");
+  if (f.listing_type === "sale" && !/buy|khareed|kharid|sale|purchase|bech|खरीद|बेच|बिक्री/.test(t)) drop("listing_type");
+  if (f.city) { const c = String(f.city).toLowerCase(); const names = [c, ...Object.entries(CITY_ALIAS).filter(([, v]) => v.toLowerCase() === c).map(([k]) => k)]; if (!deva && !names.some((n) => t.includes(n))) drop("city"); }
+  if (f.locality && !deva && !t.includes(String(f.locality).toLowerCase())) drop("locality");
+  if (f.property_type) {
+    const re: Record<string, RegExp> = { apartment: /flat|apartment|penthouse|builder floor|ghar|फ्लैट|अपार्टमेंट/, independent_house: /house|bungalow|kothi|makaan|ghar|घर|मकान|कोठी/, villa: /villa|विला/, plot: /plot|land|प्लॉट|जमीन/ };
+    if (!re[String(f.property_type)] || !re[String(f.property_type)].test(t)) drop("property_type");
+  }
+  if (f.bedrooms_min !== undefined && !/bhk|bed|studio|\brk\b|कमरे|बेडरूम/.test(t)) drop("bedrooms_min");
+  if (f.bathrooms_min !== undefined && !/bath|washroom|toilet|बाथ/.test(t)) drop("bathrooms_min");
+  if (f.has_tour && !/tour|virtual|360|andar se dekh|अंदर से|टूर/.test(t)) drop("has_tour");
+  if (f.furnishing) {
+    const mentioned = /furnish|khaali|khali|empty|semi|फर्निश|खाली/.test(t);
+    if (!mentioned) drop("furnishing");
+    else if (f.furnishing === "unfurnished" && !/unfurnish|khaali|khali|empty|bare|खाली/.test(t)) drop("furnishing");
+    else if (f.furnishing === "semi_furnished" && !/semi/.test(t)) drop("furnishing");
+    else if (f.furnishing === "fully_furnished" && /unfurnish|khaali|khali|empty|खाली/.test(t) && !/(?<!un)furnished/.test(t)) drop("furnishing");
+  }
+  if (Array.isArray(f.amenities)) {
+    const words: Record<string, RegExp> = { parking: /parking|gaadi|car park/, lift: /lift|elevator/, security: /security|guard/, cctv: /cctv|camera/, "power backup": /power|backup|inverter|generator/, gym: /gym/, "swimming pool": /pool|swimming/, balcony: /balcony|baalkani/, garden: /garden|bagicha|lawn/, clubhouse: /club/, "play area": /play|jhoola/, "pet friendly": /pet|dog|cat|kutta/ };
+    const keep = (f.amenities as string[]).filter((a) => words[a] && words[a].test(t));
+    if (keep.length) f.amenities = keep; else drop("amenities");
+  }
+  // (price and sort are read from the text itself, see priceFromText / sortFromText)
+  return f;
 }
 
 async function askModel(text: string, places: Place[]) {
@@ -143,12 +188,9 @@ Deno.serve(async (req) => {
     const places = await getPlaces(apikey);
     const filters: Record<string, unknown> = validate(await askModel(text, places), places);
     const pr = priceFromText(text);
-    if (pr.min !== undefined || pr.max !== undefined) { delete filters.price_min; delete filters.price_max; if (pr.min !== undefined) filters.price_min = pr.min; if (pr.max !== undefined) filters.price_max = pr.max; }
-    // Don't let the model invent details the person never said
-    const low = text.toLowerCase(), deva = /[\u0900-\u097F]/.test(text);
-    if (filters.locality && !deva && !low.includes(String(filters.locality).toLowerCase())) delete filters.locality;
-    if (filters.bathrooms_min && !/bath|washroom|toilet|बाथ/.test(low)) delete filters.bathrooms_min;
-    if (filters.property_type && !/flat|apartment|villa|house|plot|bungalow|independent|घर|फ्लैट|विला|प्लॉट|मकान/.test(low)) delete filters.property_type;
+    delete filters.price_min; delete filters.price_max;                                  // prices only come from the words typed
+    if (pr.min !== undefined) filters.price_min = pr.min; if (pr.max !== undefined) filters.price_max = pr.max;
+    grounded(filters, text);
     const so = sortFromText(text); if (so) filters.sort = so; else delete filters.sort;
     cache.set(key, { exp: Date.now() + 86_400_000, filters });
     if (cache.size > 500) cache.delete(cache.keys().next().value as string);

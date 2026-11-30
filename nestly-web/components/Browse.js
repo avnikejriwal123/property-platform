@@ -9,6 +9,7 @@ import FilterPanel from "./FilterPanel";
 import { Msg } from "./ui";
 import { api, searchListings, toQuery } from "@/lib/api";
 import { parseSearch } from "@/lib/searchParser";
+import { DEMO_SEARCHES, matchDemo } from "@/lib/demoSearches";
 import { TYPE_LABEL, FURN_LABEL, inr, friendlyError } from "@/lib/format";
 
 export const FILTER_KEYS = ["type", "q", "city", "locality", "location", "property_type", "category", "price_min", "price_max", "bedrooms", "bathrooms", "area_min", "furnishing", "available_by", "verified", "has_tour"];
@@ -44,7 +45,9 @@ export function useBrowse() {
     if (!text) return;
     setThinking(true);
     let filters, nextSort;
-    try {
+    const demo = matchDemo(text);                       // the 4 "Try saying" sentences: stored filters, instant, no AI needed
+    if (demo) filters = demo.filters;
+    else try {
       const out = await api("POST", "/ai-search", { text });
       filters = fromAi(out.filters || {}); nextSort = out.filters && out.filters.sort;
     } catch {
@@ -122,6 +125,10 @@ export function SearchBar({ onSearch, thinking, big }) {
           <button type="button" className={lang === "en-IN" ? "on" : ""} aria-pressed={lang === "en-IN"} onClick={() => setLang("en-IN")} disabled={listening}>English</button>
           <button type="button" className={lang === "hi-IN" ? "on" : ""} aria-pressed={lang === "hi-IN"} onClick={() => setLang("hi-IN")} disabled={listening}>हिंदी</button>
         </span></div>}
+      <div className="try" aria-label="Try saying">
+        <span className="small muted">Try saying…</span>
+        {DEMO_SEARCHES.map((d) => <button key={d.text} type="button" className="try-chip" disabled={thinking} onClick={() => { if (listening) rec.current && rec.current.abort(); setListening(false); setText(""); onSearch(d.text, "text"); }}>“{d.text}”</button>)}
+      </div>
       {supported === false && <p className="small muted voice-row">Voice search works in Chrome, Edge and Safari.</p>}
     </div>
   );
@@ -132,24 +139,35 @@ export default function Browse({ b, heading }) {
   const { features } = useApp();
   const [rows, setRows] = useState(null), [err, setErr] = useState(null), [open, setOpen] = useState(false);
   const btn = useRef(null);
-  const [hint, setHint] = useState(null);
-  const load = () => { setErr(null); setRows(null); setHint(null); searchListings({ ...f, sort: sort === "recommended" ? "" : sort }).then((r) => { setRows(r); report(r.length); suggest(r); }).catch((e) => setErr(friendlyError(e))); };
+  const [relaxed, setRelaxed] = useState(null);       // { rows, did: ["furnishing", "price +10%"] } when nothing matched exactly
+  const load = () => { setErr(null); setRows(null); setRelaxed(null); searchListings({ ...f, sort: sort === "recommended" ? "" : sort }).then((r) => { setRows(r); report(r.length); if (!r.length) closest().catch((e) => console.error("closest failed", e)); }).catch((e) => setErr(friendlyError(e))); };
   useEffect(load, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Nothing matched: find the smallest change that gives results ("Try up to ₹55,000: 1 more home")
-  async function suggest(r) {
-    if (r.length || !chipList(f).length) return;
-    const q = (x) => searchListings({ ...x, sort: "" }).catch(() => []);
-    const tries = [];
-    if (f.price_max) {
-      const step = Number(f.price_max) < 1e6 ? 5000 : Number(f.price_max) < 1e7 ? 1e5 : 5e5;
-      [1.1, 1.25, 1.5].forEach((m) => { const v = Math.ceil((Number(f.price_max) * m) / step) * step; tries.push([{ ...f, price_max: v }, `Try up to ${inr(v)}`]); });
-    }
-    [["furnishing", "furnishing"], ["has_tour", "the virtual-tour filter"], ["bedrooms", "the bedrooms filter"], ["bathrooms", "the bathrooms filter"], ["locality", "the locality"], ["property_type", "the property type"], ["price_min", "the minimum price"], ["amenities", "the amenities"]]
-      .forEach(([k, label]) => { if (Array.isArray(f[k]) ? f[k].length : f[k]) tries.push([{ ...f, [k]: Array.isArray(f[k]) ? [] : "" }, `Try removing ${label}`]); });
-    for (const [x, label] of tries) {
-      const got = await q(x);
-      if (got.length) { setHint({ filters: x, text: `${label}: ${got.length} ${got.length === 1 ? "home" : "homes"}` }); return; }
+  // Never an empty page: relax the filters one at a time (cumulatively) until some homes appear
+  async function closest() {
+    if (!chipList(f).length) return;
+    const x = { ...f, amenities: [...f.amenities] }, did = [], mark = (label, drop) => { const i = did.findIndex((d) => d.startsWith(drop || label)); if (i >= 0) did.splice(i, 1); did.push(label); return true; };
+    let near = null;                                    // client-side bedroom filter (±1)
+    const n = f.bedrooms === "studio" ? 0 : Number(f.bedrooms);
+    const price = Number(f.price_max) || 0;
+    const steps = [
+      () => x.amenities.length && (x.amenities = [], mark("amenities")),
+      () => x.has_tour && (x.has_tour = "", mark("virtual tour")),
+      () => x.furnishing && (x.furnishing = "", mark("furnishing")),
+      () => x.available_by && (x.available_by = "", mark("available from")),
+      () => price && (x.price_max = Math.ceil((price * 1.1) / 1000) * 1000, mark("price +10%", "price")),
+      () => price && (x.price_max = Math.ceil((price * 1.25) / 1000) * 1000, mark("price +25%", "price")),
+      () => f.bedrooms && (x.bedrooms = "", near = f.bedrooms === "4" ? (b) => b >= 3 : (b) => Math.abs(b - n) <= 1, mark("bedrooms ±1")),
+      () => x.locality && (x.locality = "", mark("locality (showing the whole city)")),
+      () => x.property_type && (x.property_type = "", mark("property type")),
+      () => (x.city || x.price_max || x.price_min) && (x.city = "", x.price_max = "", x.price_min = "", mark("city and price")),
+      () => x.type && (x.type = "", mark("buy/rent")),
+    ];
+    for (const step of steps) {
+      if (!step()) continue;
+      let got = await searchListings({ ...x, sort: sort === "recommended" ? "" : sort }).catch(() => []);
+      if (near) got = got.filter((p) => near(p.bedrooms ?? 0));
+      if (got.length) { setRelaxed({ rows: got, did: [...did] }); return; }
     }
   }
 
@@ -157,7 +175,7 @@ export default function Browse({ b, heading }) {
   const place = f.locality ? [f.locality, f.city].filter(Boolean).join(", ") : f.city;
   const priceTxt = f.price_min && f.price_max ? ` between ${inr(f.price_min)} and ${inr(f.price_max)}` : f.price_max ? ` under ${inr(f.price_max)}` : f.price_min ? ` above ${inr(f.price_min)}` : "";
   // shown only when a search or filter is active, so the plain home page doesn't announce how many homes there are
-  const line = rows && chips.length ? `Showing ${rows.length} ${rows.length === 1 ? "home" : "homes"}${f.type ? (f.type === "rent" ? " for rent" : " for sale") : ""}${place ? " in " + place : ""}${priceTxt}` : "";
+  const line = rows && rows.length && chips.length ? `Showing ${rows.length} ${rows.length === 1 ? "home" : "homes"}${f.type ? (f.type === "rent" ? " for rent" : " for sale") : ""}${place ? " in " + place : ""}${priceTxt}` : "";
 
   return (
     <section className="browse" id="homes" aria-labelledby="homes-h">
@@ -185,8 +203,11 @@ export default function Browse({ b, heading }) {
 
       {err ? <Msg kind="err" text={"We couldn't load the homes just now. " + err} onRetry={load} />
         : !rows ? <SkeletonCards />
-        : <CardList rows={rows} mode={f.type} empty="No homes match yet. Try removing a filter." />}
-      {rows && !rows.length && hint && <div className="hint"><span>{hint.text}</span> <button className="btn btn-small" onClick={() => go(hint.filters)}>Show them</button></div>}
+        : rows.length ? <CardList rows={rows} mode={f.type} /> : !relaxed && !chips.length ? <div className="empty">No homes yet. Please check back soon.</div> : null}
+      {rows && !rows.length && relaxed && <>
+        <Msg kind="info" text={`No exact match. Here are the closest homes (we relaxed: ${relaxed.did.join(", ")}).`} />
+        <CardList rows={relaxed.rows} mode={relaxed.rows.every((p) => p.listing_type === "rent") ? "rent" : f.type} />
+      </>}
 
       {open && <FilterPanel f={f} places={places} features={features} onClose={() => { setOpen(false); btn.current && btn.current.focus(); }} onApply={(next) => { setOpen(false); go(next); }} />}
     </section>
