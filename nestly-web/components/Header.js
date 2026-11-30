@@ -35,7 +35,7 @@ export default function Header() {
       </nav>
       <div className="auth-box">
         <SoundToggle />
-        {user
+        {mounted && user
           ? <><Link href="/account" className="acct">{defaultName(user)}</Link><button className="btn btn-small btn-ghost" onClick={logout}>Log out</button></>
           : <Link className="btn btn-small btn-ghost" href="/login">Log in / Sign up</Link>}
       </div>

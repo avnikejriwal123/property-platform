@@ -37,13 +37,43 @@ function Seller() {
     <div className="container">
       <div className="results-head"><h2 style={{ margin: 0 }}>Seller dashboard</h2><Link className="btn" href="/seller/new">+ New listing</Link></div>
       <div className="tabs">
-        {[["listings", "Listings"], ["enquiries", "Enquiries"], ["visits", "Visit requests"]].map(([t, label]) => (
+        {[["listings", "Listings"], ["enquiries", "Enquiries"], ["visits", "Visit requests"], ["verification", "Verification"]].map(([t, label]) => (
           <button key={t} className={tab === t ? "on" : ""} onClick={() => router.replace("/seller?tab=" + t)}>{label}</button>
         ))}
       </div>
       {tab === "listings" && <Listings />}
       {tab === "enquiries" && <Enquiries />}
       {tab === "visits" && <Visits />}
+      {tab === "verification" && <Verification owner={owner} />}
+    </div>
+  );
+}
+
+// Calm status timeline of verification requests (DEMO verification, not a legal check)
+const CHECKS = { file_ok: "File type and size", readable: "Document readable", name_match: "Owner name matches profile", address_match: "City / address matches listing", no_id_stored: "No ID numbers stored" };
+function Verification({ owner }) {
+  const [data, setData] = useState(null), [err, setErr] = useState(null);
+  const load = () => { setErr(null); api("GET", "/seller/verification").then(setData).catch((e) => setErr(friendlyError(e))); };
+  useEffect(load, []);
+  if (err) return <Msg kind="err" text={err} onRetry={load} />;
+  if (!data) return <Spinner />;
+  const verified = data.status === "demo_verified" || data.status === "verified";
+  return (
+    <div>
+      <div className={"verify-result " + (verified ? "ok" : "review")} style={{ marginBottom: 16 }}>
+        <b>{verified ? "Verified owner (demo) ✓" : "Not verified yet"}</b>
+        <span>{verified ? "Your listings show the Verified owner (demo) badge." : "Add your documents in step 4 when you create or edit a listing."} <b>Demo verification, not a legal check.</b></span></div>
+      {!data.requests.length && <p className="muted">No verification requests yet.</p>}
+      {data.requests.map((r) => (
+        <div className="card" key={r.id} style={{ marginBottom: 12 }}>
+          <ol className="timeline">
+            <li className="done"><b>Submitted</b><span className="small muted">{fmtDateTime(r.created_at)}</span></li>
+            <li className={r.status === "submitted" ? "now" : "done"}><b>Checking</b><span className="small muted">{(r.verification_documents || []).length} of 2 documents</span></li>
+            <li className={r.decided_at ? (r.status === "verified" ? "done" : "review") : ""}><b>{r.status === "verified" ? "Verified (demo)" : r.status === "needs_review" ? "Needs review" : "Decision"}</b>
+              <span className="small muted">{r.decided_at ? fmtDateTime(r.decided_at) : "Waiting"}{r.reason ? " · " + r.reason : ""}</span></li>
+          </ol>
+          {r.checks && Object.keys(r.checks).length > 0 && <ul className="check-pills">{Object.entries(CHECKS).map(([k, l]) => <li key={k} className={"pill-" + r.checks[k]}>{r.checks[k] === "pass" ? "✓" : r.checks[k] === "manual" ? "!" : "✕"} {l}</li>)}</ul>}
+        </div>))}
     </div>
   );
 }

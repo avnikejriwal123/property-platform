@@ -35,7 +35,7 @@ export default function PropertyView({ id }) {
   useEffect(() => { if (ready) load(); }, [ready, user, load]);
   useEffect(() => { const h = (window.location.hash || "").replace("#", ""); if (["overview", "features", "location", "plan", "tour", "video", "visualize"].includes(h)) setTab(h); }, []);   // e.g. /property/1#tour
 
-  useEffect(() => { if (res && res.listing && res.listing.verification_status === "verified") { const a = setTimeout(sfx.verifyTick, 650), b = setTimeout(sfx.success, 1000); return () => { clearTimeout(a); clearTimeout(b); }; } }, [res]);
+  useEffect(() => { if (res && res.listing && (res.listing.owner_verified || res.listing.verification_status === "verified")) { const a = setTimeout(sfx.verifyTick, 650), b = setTimeout(sfx.success, 1000); return () => { clearTimeout(a); clearTimeout(b); }; } }, [res]);
 
   if (err) return <div className="container"><Msg kind="err" text={"Couldn't load this property: " + err} onRetry={load} /></div>;
   if (res === undefined) return <div className="container"><Spinner /></div>;
@@ -114,7 +114,7 @@ export default function PropertyView({ id }) {
             <Fact k="Parking">{parking}</Fact><Fact k="Availability">{availText(p)}</Fact>
             <Fact k="Security deposit">{p.security_deposit != null ? inr(p.security_deposit) : <Val v={null} />}</Fact>
             <Fact k="Maintenance">{p.maintenance_monthly != null ? inr(p.maintenance_monthly) + "/month" : <Val v={null} />}</Fact>
-            <Fact k="Verification">{p.verification_status ? <VerifyBadge p={p} /> : <Val v={null} />}</Fact><Fact k="Listed by"><Val v={p.owner_name} /></Fact>
+            <Fact k="Verification">{p.verification_status || p.owner_verified ? <><VerifyBadge p={p} /><div className="small muted">Demo verification, not a legal check.</div></> : <Val v={null} />}</Fact><Fact k="Listed by"><Val v={p.owner_name} /></Fact>
           </dl>
           <h3 style={{ marginTop: 18 }}>About this property</h3>
           <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{p.description || <span className="np muted">Not provided</span>}</p></section>}

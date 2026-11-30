@@ -163,7 +163,8 @@ export default function Browse({ b, heading }) {
     if (!document.documentElement.classList.contains("intro-on")) return;
     setHold(true); setLimit(2);
     // once the doors are open, add the cards a few at a time (idle time), so the main thread is never blocked for long
-    const open = () => { setHold(false); const more = () => setLimit((n) => { if (n >= 60) return Infinity; (window.requestIdleCallback || setTimeout)(more, 90); return n + 2; }); (window.requestIdleCallback || setTimeout)(more, 60); };
+    const idle = (fn) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 200 }) : setTimeout(fn, 90));
+    const open = () => { setHold(false); const more = () => setLimit((n) => { if (n >= 60) return Infinity; idle(more); return n + 2; }); idle(more); };
     window.addEventListener("aangan:intro-open", open, { once: true });
     return () => window.removeEventListener("aangan:intro-open", open);
   }, []);

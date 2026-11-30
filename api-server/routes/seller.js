@@ -1,7 +1,7 @@
 // Seller APIs: own listings, photo/floor-plan uploads, enquiries and visit requests received.
 import { Router } from "express";
 import multer from "multer";
-import { check, handle, ApiError, BUCKET, getFeatures } from "../lib/supabase.js";
+import { check, handle, ApiError, BUCKET, getFeatures, SUPABASE_URL, SUPABASE_KEY } from "../lib/supabase.js";
 import { myOwner } from "./me.js";
 
 const r = Router();
@@ -157,6 +157,56 @@ r.get("/seller/bookings", handle(async (req, res) => {
   const owner = await needOwner(req);
   res.json(check(await req.sb.from("tour_bookings").select("*, visitors(name, phone, email), properties!inner(id, title, owner_id)")
     .eq("properties.owner_id", owner.id).order("requested_time", { ascending: false })) || []);
+}));
+
+// ---------- AI "Write it for me" (Edge Function write-description, logged-in only, 20 a day) ----------
+r.post("/seller/write-description", handle(async (req, res) => {
+  await needOwner(req);
+  let r2, out = null;
+  try {
+    r2 = await fetch(`${SUPABASE_URL}/functions/v1/write-description`, { method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: `Bearer ${req.token}` },
+      body: JSON.stringify({ facts: (req.body && req.body.facts) || {} }), signal: AbortSignal.timeout(40000) });
+    out = await r2.json().catch(() => null);
+  } catch { out = null; }
+  if (!out) return res.status(503).json({ error: "The writing helper is busy right now. Please write the description yourself." });
+  res.status(r2.status).json(out);
+}));
+
+// ---------- seller verification (DEMO: not a legal check) ----------
+// Documents go to the PRIVATE "owner-documents" bucket at <user id>/<request id>/<file name>. Only pass/fail results are stored.
+const DOC_BUCKET = "owner-documents";
+const docUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => cb(["application/pdf", "image/jpeg", "image/png"].includes(file.mimetype) ? null : new ApiError(400, "Documents must be PDF, JPG or PNG."), true) });
+
+r.get("/seller/verification", handle(async (req, res) => {
+  const owner = await needOwner(req);
+  const reqs = check(await req.sb.from("verification_requests").select("*, verification_documents(doc_type, file_name, mime_type, size_bytes, created_at)").eq("owner_id", owner.id).order("created_at", { ascending: false }).limit(10)) || [];
+  res.json({ status: owner.verification_status, requests: reqs });
+}));
+r.post("/seller/verification", handle(async (req, res) => {
+  const owner = await needOwner(req);
+  const pid = req.body && /^[0-9a-f-]{36}$/i.test(req.body.property_id || "") ? req.body.property_id : null;
+  res.json(check(await req.sb.from("verification_requests").insert({ owner_id: owner.id, property_id: pid }).select().single()));
+}));
+r.post("/seller/verification/:id/documents", files(docUpload.single("file")), handle(async (req, res) => {
+  const owner = await needOwner(req);
+  const docType = req.body.doc_type;
+  if (!["ownership", "id_proof"].includes(docType)) throw new ApiError(400, "Unknown document type.");
+  if (!req.file) throw new ApiError(400, "No file was sent.");
+  const vr = check(await req.sb.from("verification_requests").select("id").eq("id", req.params.id).eq("owner_id", owner.id).maybeSingle());
+  if (!vr) throw new ApiError(404, "Verification request not found.");
+  const safe = req.file.originalname.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-100);
+  const path = `${req.user.id}/${vr.id}/${docType}-${safe}`;
+  check(await req.sb.storage.from(DOC_BUCKET).upload(path, req.file.buffer, { contentType: req.file.mimetype, upsert: true }));
+  res.json(check(await req.sb.from("verification_documents").insert({ request_id: vr.id, doc_type: docType, storage_path: path, file_name: safe, mime_type: req.file.mimetype, size_bytes: req.file.size }).select("doc_type, file_name, size_bytes").single()));
+}));
+r.post("/seller/verification/:id/result", handle(async (req, res) => {
+  await needOwner(req);
+  const c = (req.body && req.body.checks) || {};
+  const keep = {}; ["file_ok", "readable", "name_match", "address_match", "no_id_stored"].forEach((k) => { keep[k] = ["pass", "fail", "manual"].includes(c[k]) ? c[k] : "fail"; });   // pass/fail only
+  const status = check(await req.sb.rpc("submit_verification_result", { p_request: req.params.id, p_checks: keep }));
+  const row = check(await req.sb.from("verification_requests").select("*").eq("id", req.params.id).maybeSingle());
+  res.json({ status, request: row });
 }));
 
 export default r;

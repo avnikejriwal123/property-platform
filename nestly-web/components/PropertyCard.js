@@ -12,8 +12,8 @@ import { inr, priceText, bedsBaths, friendlyError, PLACEHOLDER } from "@/lib/for
 const Tick = () => <svg className="tick" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 export function VerifyBadge({ p }) {
   const m = { verified: ["Verified owner (demo)", "vb-ok"], pending: ["Verification pending", "vb-wait"], under_review: ["Under review", "vb-wait"], rejected: ["Not verified", "vb-no"], not_submitted: ["Not yet verified", "vb-no"] };
-  const [t, c] = m[p.verification_status] || m.not_submitted;
-  return <span className={`vbadge ${c}`}>{p.verification_status === "verified" && <Tick />}{t}</span>;
+  const st = p.owner_verified ? "verified" : p.verification_status, [t, c] = m[st] || m.not_submitted;
+  return <span className={`vbadge ${c}`} title={st === "verified" ? "Demo verification, not a legal check" : undefined}>{st === "verified" && <Tick />}{t}</span>;
 }
 
 // Price shown depends on Buy/Rent mode: a "rent and sale" listing shows its sale price in Buy mode.
@@ -50,7 +50,7 @@ export default function PropertyCard({ p, mode = "", photos, index = 0 }) {
     e.preventDefault(); sfx.stepIn();
     stepIn(strip.current, imgs[slide] || imgs[0], () => router.push(href));
   }
-  const badges = [p.has_tour && "tour", p.verification_status === "verified" && "verified"].filter(Boolean).slice(0, 2);
+  const badges = [p.has_tour && "tour", (p.owner_verified || p.verification_status === "verified") && "verified"].filter(Boolean).slice(0, 2);
   return (
     <article className={"pcard rise" + (featured ? " featured" : "")} style={{ "--i": Math.min(index, 14) }} data-id={p.id} onPointerEnter={warm} onTouchStart={warm}>
       <div className="strip-wrap">
@@ -72,7 +72,7 @@ export default function PropertyCard({ p, mode = "", photos, index = 0 }) {
         <div className="facts">{bedsBaths(p)}</div>
         {badges.length > 0 && <div className="tags">{badges.map((b) => b === "tour"
           ? <span key={b} className="tag tag-tour"><TourIcon /> Virtual tour</span>
-          : <span key={b} className="tag tag-verified"><Tick /> Verified owner (demo)</span>)}</div>}
+          : <span key={b} className="tag tag-verified" title="Demo verification, not a legal check"><Tick /> Verified owner (demo)</span>)}</div>}
       </div>
       <div className="actions">
         <label className="check" style={{ margin: 0 }}>
